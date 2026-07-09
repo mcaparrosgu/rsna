@@ -1,0 +1,12 @@
+{
+  "name": "RSNA — Red Sanitaria de Núcleo Abierto",
+  "short_name": "RSNA",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f5f0",
+  "theme_color": "#0f3d3e",
+  "description": "Núcleo FHIR con extensiones de IA por rol para la sanidad pública. La IA propone; el profesional firma.",
+  "icons": [
+    { "src": "/icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

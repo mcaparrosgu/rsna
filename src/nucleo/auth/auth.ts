@@ -1,0 +1,78 @@
+/**
+ * NÚCLEO · Autenticación por rol (simulada, estilo SMART on FHIR).
+ *
+ * SMART on FHIR es el estándar abierto de autorización sanitaria: define
+ * "scopes" con la forma  user/Recurso.permisos  (p. ej. user/ServiceRequest.cud).
+ * Aquí no hay servidor de identidad real (DECISIONES D-4): la sesión se simula,
+ * pero la FORMA de los permisos es la del estándar, para que migrar a un IdP
+ * real sea configuración y no rediseño.
+ */
+import type { RolRSNA } from "../fhir/tipos";
+
+export interface Sesion {
+  practitionerId: string;
+  nombre: string;
+  rol: RolRSNA;
+  scopes: string[];
+  inicio: string;
+}
+
+/** Permisos por rol: qué recursos puede crear/leer/actualizar cada rol. */
+const SCOPES_POR_ROL: Record<RolRSNA, string[]> = {
+  "medico-familia": [
+    "user/Patient.r", "user/Condition.r", "user/Observation.r", "user/Flag.r",
+    "user/Encounter.cru", "user/DocumentReference.cru", "user/ServiceRequest.cru",
+    "user/Appointment.cru", "user/MedicationRequest.cru", "user/Task.cru",
+    "user/Communication.cru", "user/DetectedIssue.cru", "user/Consent.r",
+  ],
+  enfermeria: [
+    "user/Patient.r", "user/Condition.r", "user/Flag.r",
+    "user/Observation.cru", "user/Task.cru", "user/Encounter.cru",
+    "user/Appointment.cru", "user/Communication.cru", "user/DetectedIssue.cru",
+    "user/Consent.r",
+  ],
+  administracion: ["user/Patient.r", "user/Appointment.cru", "user/Task.cru"],
+  paciente: ["patient/Observation.c", "patient/Appointment.ru", "patient/Communication.r"],
+};
+
+/** Usuarios de demostración. En producción: IdP corporativo del servicio de salud. */
+export const USUARIOS_DEMO: { practitionerId: string; nombre: string; rol: RolRSNA; pin: string }[] = [
+  { practitionerId: "prof-medica", nombre: "Dra. Laia Vendrell", rol: "medico-familia", pin: "1111" },
+  { practitionerId: "prof-enfermero", nombre: "Enf. Marc Soler", rol: "enfermeria", pin: "2222" },
+];
+
+export class Autenticacion {
+  private sesionActual: Sesion | null = null;
+
+  entrar(practitionerId: string, pin: string): Sesion {
+    const u = USUARIOS_DEMO.find((x) => x.practitionerId === practitionerId);
+    if (!u || u.pin !== pin) throw new Error("Credenciales no válidas");
+    this.sesionActual = {
+      practitionerId: u.practitionerId,
+      nombre: u.nombre,
+      rol: u.rol,
+      scopes: SCOPES_POR_ROL[u.rol],
+      inicio: new Date().toISOString(),
+    };
+    return this.sesionActual;
+  }
+
+  salir(): void {
+    this.sesionActual = null;
+  }
+
+  get sesion(): Sesion | null {
+    return this.sesionActual;
+  }
+
+  /** ¿La sesión actual puede hacer esta acción (c/r/u/d) sobre este recurso? */
+  puede(recurso: string, accion: "c" | "r" | "u" | "d"): boolean {
+    const s = this.sesionActual;
+    if (!s) return false;
+    return s.scopes.some((sc) => {
+      const [, resto] = sc.split("/");
+      const [tipo, permisos] = resto.split(".");
+      return tipo === recurso && permisos.includes(accion);
+    });
+  }
+}

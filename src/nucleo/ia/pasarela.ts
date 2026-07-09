@@ -1,0 +1,245 @@
+/**
+ * NÚCLEO · Pasarela de IA — la ÚNICA puerta por la que las extensiones acceden
+ * a capacidades de IA. Hoy los motores son deterministas (reglas y plantillas
+ * basadas en estándares abiertos, ver GAPS.md); mañana esta pasarela puede
+ * delegar en un LLM/ML on-premise SIN que las extensiones cambien.
+ *
+ * Formato de salida de sugerencias: "tarjetas" inspiradas en CDS Hooks
+ * (estándar abierto de HL7 para sistemas de apoyo a la decisión): cada
+ * sugerencia tiene resumen, detalle, gravedad ("indicator") y fuente.
+ * La tarjeta NUNCA ejecuta nada: la ejecuta el profesional si la acepta.
+ */
+import type { MedicationRequest, Observation } from "../fhir/tipos";
+
+// ---------- Tarjetas (CDS Hooks) ----------
+
+export interface TarjetaCDSS {
+  id: string;
+  resumen: string; // <140 caracteres, como pide CDS Hooks
+  detalle: string;
+  indicator: "info" | "warning" | "critical";
+  fuente: string; // de dónde sale la regla (explicabilidad, AI Act art. 13)
+}
+
+// ---------- Nota clínica estructurada (scribe) ----------
+
+export interface NotaEstructurada {
+  subjetivo: string;
+  objetivo: string;
+  valoracion: string;
+  plan: string;
+  codigosCIESugeridos: { code: string; display: string }[];
+  accionesDetectadas: DeteccionAccion[];
+}
+
+/** Acciones que el scribe detecta en la conversación y propone (nunca ejecuta). */
+export interface DeteccionAccion {
+  tipo: "derivacion" | "cita" | "documento" | "tarea";
+  detalle: string;
+  fragmento: string; // la frase de la transcripción que la disparó (trazabilidad)
+}
+
+// Léxico mínimo de detección: patrones en español de consulta.
+// Estructura de nota: SOAP (Subjetivo/Objetivo/Valoración/Plan), el formato
+// clásico abierto de nota clínica; el mapeo de encabezados sigue la idea de
+// las plantillas/arquetipos de openEHR (ver GAPS.md G-1).
+const PATRONES_CIE: { re: RegExp; code: string; display: string }[] = [
+  { re: /lumbalgia|dolor lumbar|lumbago/i, code: "M54.5", display: "Lumbalgia" },
+  { re: /diabetes|glucemia|hba1c/i, code: "E11.9", display: "Diabetes mellitus tipo 2" },
+  { re: /tensi[oó]n alta|hipertensi[oó]n/i, code: "I10", display: "Hipertensión esencial" },
+  { re: /insuficiencia card[ií]aca|disnea.*edema|edema.*disnea/i, code: "I50.9", display: "Insuficiencia cardíaca" },
+  { re: /epoc|bronquitis cr[oó]nica/i, code: "J44.9", display: "EPOC" },
+  { re: /ansiedad/i, code: "F41.9", display: "Trastorno de ansiedad" },
+  { re: /cefalea|dolor de cabeza|migraña/i, code: "R51", display: "Cefalea" },
+];
+
+const PATRONES_ACCION: { re: RegExp; tipo: DeteccionAccion["tipo"]; detalle: (m: RegExpMatchArray) => string }[] = [
+  { re: /deriv(?:o|ar|amos|aci[oó]n)\s+(?:a|al)\s+([a-záéíóúñ\s]{3,30})/i, tipo: "derivacion", detalle: (m) => `Derivación a ${m[1].trim()}` },
+  { re: /(?:cita|visita|control|revisi[oó]n)\s+(?:con\s+enfermer[ií]a|de\s+enfermer[ií]a)/i, tipo: "cita", detalle: () => "Visita con enfermería" },
+  { re: /(?:cita|control|revisi[oó]n|volver|vuelva)\s+en\s+(\d+)\s+(d[ií]as?|semanas?|mes(?:es)?)/i, tipo: "cita", detalle: (m) => `Visita de seguimiento en ${m[1]} ${m[2]}` },
+  { re: /justificante|informe\s+(?:m[eé]dico|para)|ambulancia|transporte\s+sanitario/i, tipo: "documento", detalle: (m) => `Documento: ${m[0].trim()}` },
+  { re: /(?:que\s+lo\s+vea|avisar\s+a|pedir\s+a)\s+(administraci[oó]n|enfermer[ií]a|trabajo\s+social)/i, tipo: "tarea", detalle: (m) => `Tarea para ${m[1].trim()}` },
+];
+
+function frasesQueContienen(texto: string, re: RegExp): string {
+  const frases = texto.split(/(?<=[.!?])\s+|\n+/);
+  return frases.filter((f) => re.test(f)).join(" ");
+}
+
+// ---------- Reglas de seguridad de la medicación ----------
+// Pares de interacción de ejemplo, tomados de interacciones ampliamente
+// documentadas en fuentes abiertas (fichas técnicas AEMPS / criterios
+// STOPP-START v3). Lista DEMO, no exhaustiva — así se declara en la tarjeta.
+const INTERACCIONES: { a: RegExp; b: RegExp; detalle: string; indicator: TarjetaCDSS["indicator"] }[] = [
+  { a: /acenocumarol|warfarina|sintrom/i, b: /ibuprofeno|naproxeno|aine|diclofenaco|aspirina|[aá]cido acetilsalic[ií]lico/i, detalle: "Anticoagulante oral + AINE: riesgo aumentado de hemorragia digestiva (criterio STOPP, sección C).", indicator: "critical" },
+  { a: /enalapril|lisinopril|ieca/i, b: /espironolactona|amilorida/i, detalle: "IECA + diurético ahorrador de potasio: riesgo de hiperpotasemia — vigilar potasio sérico.", indicator: "warning" },
+  { a: /metformina/i, b: /contraste yodado/i, detalle: "Metformina + contraste yodado: suspender temporalmente por riesgo de acidosis láctica.", indicator: "warning" },
+];
+
+// ---------- Umbrales RPM ----------
+// Constantes generales: bandas de NEWS2 (Royal College of Physicians, estándar
+// abierto, citado en el propio mapa B-03-2). Métricas de enfermedad (peso en ICC,
+// glucemia) siguen reglas clínicas abiertas documentadas en GAPS.md G-4.
+export interface EvaluacionUmbral {
+  nivel: "normal" | "aviso" | "alerta";
+  motivo: string;
+  fuente: string;
+}
+
+// ---------- La pasarela ----------
+
+let contadorTarjeta = 0;
+const idTarjeta = () => `cdss-${Date.now().toString(36)}-${++contadorTarjeta}`;
+
+export const pasarelaIA = {
+  /**
+   * Estructura una transcripción de consulta en nota SOAP + acciones detectadas.
+   * (Motor de plantillas/patrones; sustituible por LLM on-premise en la pasarela.)
+   */
+  estructurarNota(transcripcion: string): NotaEstructurada {
+    const t = transcripcion.trim();
+    const codigos = PATRONES_CIE.filter((p) => p.re.test(t)).map(({ code, display }) => ({ code, display }));
+
+    const acciones: DeteccionAccion[] = [];
+    for (const p of PATRONES_ACCION) {
+      const m = t.match(p.re);
+      if (m) acciones.push({ tipo: p.tipo, detalle: p.detalle(m), fragmento: frasesQueContienen(t, p.re) || m[0] });
+    }
+
+    // Separación heurística S/O: lo que dice el paciente (refiere, cuenta, dolor,
+    // desde hace) vs. lo explorado/medido. Es una demo honesta: el borrador
+    // SIEMPRE pasa por revisión del médico antes de firmarse.
+    const frases = t.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
+    const esObjetivo = /explorac|auscult|palp|tensi[oó]n\s+\d|ta\s+\d|satur|frecuencia|temperatura|\d+\s?(mmhg|lpm|mg\/dl|kg|ºc|°c)/i;
+    const subjetivo = frases.filter((f) => !esObjetivo.test(f)).join(" ");
+    const objetivo = frases.filter((f) => esObjetivo.test(f)).join(" ");
+
+    return {
+      subjetivo: subjetivo || "(revisar: no se identificó relato del paciente)",
+      objetivo: objetivo || "(revisar: no se identificaron hallazgos exploratorios)",
+      valoracion: codigos.length
+        ? "Impresión diagnóstica sugerida: " + codigos.map((c) => `${c.display} (${c.code})`).join("; ") + ". REVISAR."
+        : "(revisar: sin impresión diagnóstica sugerida)",
+      plan: acciones.length
+        ? "Acciones mencionadas en consulta: " + acciones.map((a) => a.detalle).join("; ") + "."
+        : "(revisar: completar plan)",
+      codigosCIESugeridos: codigos,
+      accionesDetectadas: acciones,
+    };
+  },
+
+  /** Evalúa la seguridad de la medicación: interacciones activas + tratamientos +2 años. */
+  evaluarMedicacion(medicaciones: MedicationRequest[]): TarjetaCDSS[] {
+    const tarjetas: TarjetaCDSS[] = [];
+    const activas = medicaciones.filter((m) => m.status === "active");
+
+    for (const regla of INTERACCIONES) {
+      const medA = activas.find((m) => regla.a.test(m.medicationCodeableConcept.text ?? ""));
+      const medB = activas.find((m) => regla.b.test(m.medicationCodeableConcept.text ?? ""));
+      if (medA && medB) {
+        tarjetas.push({
+          id: idTarjeta(),
+          resumen: `Interacción: ${medA.medicationCodeableConcept.text} + ${medB.medicationCodeableConcept.text}`,
+          detalle: regla.detalle,
+          indicator: regla.indicator,
+          fuente: "Reglas demo basadas en criterios STOPP/START v3 y fichas técnicas AEMPS (lista no exhaustiva)",
+        });
+      }
+    }
+
+    const dosAnos = Date.now() - 2 * 365 * 24 * 3600 * 1000;
+    for (const m of activas) {
+      if (m.authoredOn && new Date(m.authoredOn).getTime() < dosAnos) {
+        tarjetas.push({
+          id: idTarjeta(),
+          resumen: `Tratamiento de larga duración (+2 años): ${m.medicationCodeableConcept.text}`,
+          detalle: `Prescrito el ${m.authoredOn.slice(0, 10)}. Valorar en esta visita si sigue indicado (revisión de tratamientos de larga duración — transversal Ext. 1).`,
+          indicator: "info",
+          fuente: "Regla RSNA 'revisión +2 años' (doc. Extensiones IA CAP) alineada con criterios STOPP/START",
+        });
+      }
+    }
+    return tarjetas;
+  },
+
+  /** Evalúa una observación RPM contra umbrales abiertos. Devuelve nivel + motivo explicable. */
+  evaluarObservacion(obs: Observation, historicas: Observation[]): EvaluacionUmbral {
+    const codigo = obs.code.coding?.[0]?.code ?? obs.code.text ?? "";
+    const v = obs.valueQuantity?.value;
+
+    // Peso (ICC): +2 kg en 48-72 h → alerta (regla clínica abierta de guías de IC, ver GAPS G-4).
+    if (codigo === "29463-7" && v !== undefined) {
+      const previas = historicas
+        .filter((o) => o.code.coding?.[0]?.code === "29463-7" && o.id !== obs.id && o.effectiveDateTime)
+        .sort((a, b) => (b.effectiveDateTime ?? "").localeCompare(a.effectiveDateTime ?? ""));
+      const hace72h = Date.now() - 72 * 3600 * 1000;
+      const base = previas.filter((o) => new Date(o.effectiveDateTime!).getTime() >= hace72h).pop() ?? previas[0];
+      if (base?.valueQuantity?.value !== undefined) {
+        const delta = v - base.valueQuantity.value;
+        if (delta >= 2) return { nivel: "alerta", motivo: `Ganancia de ${delta.toFixed(1)} kg en ≤72 h (umbral IC: ≥2 kg)`, fuente: "Regla abierta de autocontrol de peso en insuficiencia cardíaca (guías ESC/SEC)" };
+        if (delta >= 1) return { nivel: "aviso", motivo: `Ganancia de ${delta.toFixed(1)} kg en ≤72 h`, fuente: "Regla abierta de autocontrol de peso en IC" };
+      }
+      return { nivel: "normal", motivo: "Peso estable", fuente: "Regla abierta de autocontrol de peso en IC" };
+    }
+
+    // SpO2: bandas NEWS2 (≤91 = 3 puntos → alerta; 92-93 = 2 → aviso; 94-95 = 1 → aviso).
+    if (codigo === "59408-5" && v !== undefined) {
+      if (v <= 91) return { nivel: "alerta", motivo: `SpO₂ ${v}% (banda NEWS2 de 3 puntos)`, fuente: "NEWS2 (Royal College of Physicians)" };
+      if (v <= 95) return { nivel: "aviso", motivo: `SpO₂ ${v}% (banda NEWS2 de 1-2 puntos)`, fuente: "NEWS2 (Royal College of Physicians)" };
+      return { nivel: "normal", motivo: `SpO₂ ${v}% en rango`, fuente: "NEWS2" };
+    }
+
+    // Frecuencia cardíaca: bandas NEWS2.
+    if (codigo === "8867-4" && v !== undefined) {
+      if (v <= 40 || v >= 131) return { nivel: "alerta", motivo: `FC ${v} lpm (banda NEWS2 de 3 puntos)`, fuente: "NEWS2" };
+      if (v <= 50 || v >= 91) return { nivel: "aviso", motivo: `FC ${v} lpm fuera de banda basal NEWS2`, fuente: "NEWS2" };
+      return { nivel: "normal", motivo: `FC ${v} lpm en rango`, fuente: "NEWS2" };
+    }
+
+    // Glucemia capilar: rangos orientativos abiertos (ADA Standards of Care).
+    if (codigo === "2339-0" && v !== undefined) {
+      if (v < 54 || v > 250) return { nivel: "alerta", motivo: `Glucemia ${v} mg/dL fuera de rango de seguridad`, fuente: "Rangos abiertos ADA Standards of Care" };
+      if (v < 70 || v > 180) return { nivel: "aviso", motivo: `Glucemia ${v} mg/dL fuera de objetivo`, fuente: "Rangos abiertos ADA Standards of Care" };
+      return { nivel: "normal", motivo: `Glucemia ${v} mg/dL en objetivo`, fuente: "ADA Standards of Care" };
+    }
+
+    // Tensión arterial (componentes sist/diast).
+    const sist = obs.component?.find((c) => c.code.coding?.[0]?.code === "8480-6")?.valueQuantity?.value;
+    const diast = obs.component?.find((c) => c.code.coding?.[0]?.code === "8462-4")?.valueQuantity?.value;
+    if (sist !== undefined && diast !== undefined) {
+      if (sist >= 180 || diast >= 110 || sist <= 90) return { nivel: "alerta", motivo: `TA ${sist}/${diast} mmHg fuera de rango de seguridad`, fuente: "Bandas NEWS2 + guías ESC/ESH abiertas" };
+      if (sist >= 140 || diast >= 90) return { nivel: "aviso", motivo: `TA ${sist}/${diast} mmHg por encima de objetivo`, fuente: "Guías ESC/ESH abiertas" };
+      return { nivel: "normal", motivo: `TA ${sist}/${diast} mmHg en objetivo`, fuente: "Guías ESC/ESH" };
+    }
+
+    return { nivel: "normal", motivo: "Sin regla específica para esta métrica (revisar manualmente)", fuente: "—" };
+  },
+
+  /**
+   * Sugiere prioridad de derivación P1–P4 (mapeada a ServiceRequest.priority).
+   * Escala inspirada en las categorías del NHS e-Referral Service (GAPS G-3).
+   * Devuelve también el "porqué" (explicabilidad exigible, AI Act art. 13).
+   */
+  priorizarDerivacion(entrada: {
+    motivo: string;
+    sospechaMaligna: boolean;
+    dolorIncapacitante: boolean;
+    deterioroProgresivo: boolean;
+    edad?: number;
+  }): { priority: "stat" | "asap" | "urgent" | "routine"; etiqueta: string; porque: string[] } {
+    const porque: string[] = [];
+    let puntos = 0;
+    if (entrada.sospechaMaligna) { puntos += 3; porque.push("Sospecha de malignidad declarada (+3)"); }
+    if (entrada.deterioroProgresivo) { puntos += 2; porque.push("Deterioro progresivo (+2)"); }
+    if (entrada.dolorIncapacitante) { puntos += 1; porque.push("Dolor incapacitante (+1)"); }
+    if ((entrada.edad ?? 0) >= 75) { puntos += 1; porque.push("Edad ≥75 años (+1)"); }
+    if (/p[eé]rdida de peso|sangrado|s[ií]ncope|d[eé]ficit neurol[oó]gico/i.test(entrada.motivo)) {
+      puntos += 2; porque.push("Señal de alarma en el motivo (+2)");
+    }
+    if (porque.length === 0) porque.push("Sin criterios de priorización elevada");
+    if (puntos >= 5) return { priority: "stat", etiqueta: "P1 · Vía rápida", porque };
+    if (puntos >= 3) return { priority: "asap", etiqueta: "P2 · Preferente", porque };
+    if (puntos >= 1) return { priority: "urgent", etiqueta: "P3 · Prioritaria", porque };
+    return { priority: "routine", etiqueta: "P4 · Ordinaria", porque };
+  },
+};
