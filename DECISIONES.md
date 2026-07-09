@@ -1,0 +1,33 @@
+# DECISIONES.md — decisiones de diseño tomadas durante la sesión autónoma
+
+Formato: **D-n · decisión · por qué · reversible?**
+
+| # | Decisión | Por qué | ¿Reversible? |
+|---|---|---|---|
+| D-1 | **PWA (Vite + React + TypeScript)** como única base de código escritorio+móvil; Capacitor documentado solo como envoltorio futuro | Justificación completa en ARQUITECTURA.md §3 (equipos de CAP bloqueados por TIC, un solo despliegue, FHIR=JSON=web) | Sí — Capacitor envuelve la misma PWA sin reescribir |
+| D-2 | Subconjunto FHIR R4 **tipado a mano** en TypeScript, en vez de instalar una librería de tipos FHIR completa (`@types/fhir`) | Fin didáctico (entender cada recurso que se usa) + bundle mínimo + solo ~15 recursos necesarios. Los nombres de campos son los de FHIR, así que migrar a tipos oficiales es mecánico | Sí |
+| D-3 | Persistencia local con **IndexedDB** (con reserva en memoria si no está disponible) y **datos ficticios de semilla** | No hay servidor FHIR real en esta fase; el repositorio expone la misma interfaz (`leer/guardar/buscar/suscribirse`) que tendría un cliente contra un servidor FHIR, así que cambiar el "backend" no toca las extensiones | Sí — es el punto de sustitución previsto |
+| D-4 | Autenticación **simulada** (selección de profesional + PIN de demo) con roles y `scopes` estilo SMART on FHIR | SMART on FHIR es el estándar abierto real de autorización sanitaria; el prototipo imita su forma (scopes `user/Recurso.crud`) para que la migración a un IdP real sea de configuración, no de diseño | Sí |
+| D-5 | Los motores de "IA" de esta sesión son **deterministas** (reglas clínicas abiertas, plantillas, umbrales), detrás de la pasarela única `ctx.ia` | Regla del encargo: nada inventado sin respaldo → uso estándares abiertos (CDS Hooks, NEWS2, STOPP/START…; ver GAPS.md). Conectar un LLM/ML real después solo cambia la implementación de la pasarela | Sí — por diseño |
+| D-6 | El **scribe** usa la Web Speech API del navegador si existe, y si no, un modo de "transcripción pegada/escrita"; la estructuración a nota SOAP es por plantilla + extracción de patrones | La transcripción médica real (tipo Whisper) exige modelo y servidor propios (§ NORMATIVA: on-premise); simular con API estándar del navegador mantiene el flujo completo (consentimiento→audio→borrador→firma) sin inventar un modelo | Sí |
+| D-7 | El **lado paciente** (app del paciente, wearables reales, WhatsApp) **no se construye** en esta sesión: se simula como canal de entrada (generador de observaciones) y de salida (registro `Communication`) | El encargo pide Ext. 1 y Ext. 2 del lado profesional; el paciente es un rol futuro del backlog (PARTE V del mapa). El núcleo ya deja el hueco (rol `paciente`, canal en `Observation` y `Communication`) | Sí |
+| D-8 | Comunicación de resultados normales (f.5 Ext.1 / f.3 Ext.2): implementada como **cola de comunicaciones con verificación simulada de identidad y consentimiento**, sin conectar canales reales (llamada/email/WhatsApp) | Conectar WhatsApp/telefonía es integración comercial fuera de alcance y de alto riesgo normativo (ver supervision-normativas/) — el circuito interno (criterio validado → verificación → registro → auditoría) sí queda construido de extremo a extremo | Sí |
+| D-9 | Priorización de derivaciones con **4 niveles (P1–P4)** inspirados en las categorías del NHS e-Referral Service y en la evidencia B-02-1 del mapa (23% "preferentes" sin criterio) | El mapa no fija escala; una escala pequeña y explicable es requisito de la capa normativa (sistema explicable y rechazable) | Sí |
+| D-10 | Umbrales RPM: **NEWS2** (Royal College of Physicians, estándar abierto) para constantes generales + rangos por paciente definidos en su plan de cuidados | A-03-4 no fija umbrales; NEWS2 es el estándar abierto citado en el propio mapa (B-03-2, Osakidetza) | Sí |
+| D-11 | Interfaz **sin fuentes ni recursos de terceros** (tipografía del sistema, cero CDNs) | § NORMATIVA: los datos no salen del entorno; una PWA sanitaria no debería llamar a Google Fonts (fuga de IP del usuario) y debe funcionar sin internet | Sí |
+| D-12 | Idioma del código: **español** en dominios y comentarios, inglés solo donde FHIR lo exige (nombres de campos del estándar) | La persona está aprendiendo: leer su propio código importa más que la convención anglosajona. Los campos FHIR no se traducen porque romperían la compatibilidad | Parcial (renombrar dominios es fácil; los campos FHIR no se tocan) |
+| D-13 | La **revisión de tratamientos +2 años** (transversal Ext. 1) se implementa como regla CDSS que genera aviso en la próxima visita; la parte "preguntar al paciente" queda en el hueco del lado paciente (D-7) | La mitad profesional está respaldada (STOPP/START, A-06-4 🟡); la mitad paciente depende del canal paciente no construido | Sí |
+| D-14 | Las funciones marcadas "preparadas" (A-06-6, B-05-3, C-7, E-02-1) existen **solo como anclajes declarados en los manifiestos** (`preparadas: [...]`), sin código muerto | Nota de trazabilidad del doc. de extensiones: nada se descarta, pero código sin usar es deuda; el manifiesto documenta el hueco de forma ejecutable | Sí |
+| D-15 | Carpeta pedida "supervisión normativas" creada como **`supervision-normativas/`** (sin tilde ni espacio) | Rutas sin tildes/espacios evitan errores clásicos en git, URLs y sistemas de archivos; el título con tildes va dentro del documento | Sí |
+| D-16 | Un único `AuditEvent` de firma registra si la propuesta de la IA fue **aceptada tal cual, editada o rechazada** | Requisito de la capa normativa (AI Act art. 12/14: registro y supervisión humana efectiva); medirlo desde el día 1 permite además evaluar la calidad de la IA | No debería revertirse |
+
+---
+
+## Preguntas acumuladas (no bloqueantes — he seguido con la opción documentada arriba)
+
+Ninguna me impidió avanzar; estas son las que te tocan a ti como decisiones de producto:
+
+1. **Identidad del paciente (hueco § HUECOS del mapa):** para la verificación de identidad en comunicaciones (DNI), he dejado una verificación simulada. ¿Quieres apostar por Cl@ve / certificado digital, o por verificación propia del centro? Condiciona la Ext. futura de paciente.
+2. **Escala de priorización de derivaciones:** he usado P1–P4 (D-9). Si el hospital de referencia usa otra convención (ordinaria/preferente/urgente como en SESPAS), conviene fijarla antes de enseñar el prototipo a nadie.
+3. **¿La app del paciente será una extensión de rol de esta misma PWA o un producto separado?** El núcleo soporta ambas; la decisión afecta al backlog (familias E y F).
+4. **Nombre del programa:** "RSNA" colisiona con la Radiological Society of North America. Sin bloqueo técnico, pero si esto va a enseñarse fuera, valóralo.
