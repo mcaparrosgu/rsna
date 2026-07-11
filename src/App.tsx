@@ -6,16 +6,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { Repositorio } from "./nucleo/almacen/repositorio";
 import { sembrar } from "./nucleo/almacen/semilla";
-import { Autenticacion, USUARIOS_DEMO, type Sesion } from "./nucleo/auth/auth";
+import { Autenticacion, ETIQUETA_ROL, USUARIOS_DEMO, type Sesion } from "./nucleo/auth/auth";
 import { Auditoria } from "./nucleo/auditoria/auditoria";
 import { BusDeEventos } from "./nucleo/eventos/bus";
 import { pasarelaIA } from "./nucleo/ia/pasarela";
 import { cargarExtensionesDeRol, type ResultadoCarga } from "./nucleo/extensiones/registro";
 import type { ContextoExtension } from "./nucleo/extensiones/tipos";
+import { TEMAS, aplicarTema, restaurarTema, temaPorDefecto } from "./nucleo/ui/tema";
 
 // ---------- Pantalla de entrada ----------
 
-function Entrada({ auth, alEntrar }: { auth: Autenticacion; alEntrar: (s: Sesion) => void }) {
+function Entrada({ auth, alEntrar, alReiniciar }: { auth: Autenticacion; alEntrar: (s: Sesion) => void; alReiniciar: () => void }) {
   const [error, setError] = useState<string | null>(null);
 
   function entrarComo(practitionerId: string, pin: string) {
@@ -40,14 +41,17 @@ function Entrada({ auth, alEntrar }: { auth: Autenticacion; alEntrar: (s: Sesion
             <span>
               <strong>{u.nombre}</strong>
               <br />
-              <small>{u.rol === "medico-familia" ? "Medicina de familia" : "Enfermería"} · carga solo su extensión</small>
+              <small>{ETIQUETA_ROL[u.rol]} · carga solo su extensión</small>
             </span>
           </button>
         ))}
         {error && <p style={{ color: "var(--alerta)" }}>{error}</p>}
         <p className="nota-pie">
           Prototipo con datos ficticios. La autenticación real será el proveedor de identidad del servicio de salud
-          (permisos estilo SMART on FHIR ya modelados).
+          (permisos estilo SMART on FHIR ya modelados).{" "}
+          <button style={{ fontSize: "0.72rem", padding: "0.15rem 0.5rem" }} onClick={alReiniciar}>
+            Reiniciar datos de demostración
+          </button>
         </p>
       </div>
     </div>
@@ -59,6 +63,8 @@ function Entrada({ auth, alEntrar }: { auth: Autenticacion; alEntrar: (s: Sesion
 function Shell({ ctx, alSalir }: { ctx: ContextoExtension; alSalir: () => void }) {
   const [carga, setCarga] = useState<ResultadoCarga | null>(null);
   const [panelActivo, setPanelActivo] = useState<string | null>(null);
+  // Tema por usuario (etapa adicional, punto 1): se restaura el del perfil al montar.
+  const [tema, setTema] = useState(() => restaurarTema(ctx.sesion.practitionerId));
 
   useEffect(() => {
     let vivo = true;
@@ -91,6 +97,18 @@ function Shell({ ctx, alSalir }: { ctx: ContextoExtension; alSalir: () => void }
         </div>
         <nav>{navegacion("activo")}</nav>
         <div className="pie">
+          <label style={{ color: "inherit", fontSize: "0.72rem" }}>Tema de color (se guarda en tu perfil)</label>
+          <select
+            value={tema}
+            onChange={(e) => {
+              setTema(e.target.value);
+              aplicarTema(ctx.sesion.practitionerId, e.target.value);
+            }}
+          >
+            {TEMAS.map((t) => (
+              <option key={t.id} value={t.id} title={t.descripcion}>{t.nombre}</option>
+            ))}
+          </select>
           {carga.cargadas.map((m) => (
             <div key={m.id}>
               ▣ {m.nombre} v{m.version}
@@ -127,7 +145,20 @@ export default function App() {
 
   if (!listo) return <div style={{ padding: "2rem" }}>Iniciando el núcleo…</div>;
 
-  if (!sesion) return <Entrada auth={auth} alEntrar={setSesion} />;
+  if (!sesion)
+    return (
+      <Entrada
+        auth={auth}
+        alEntrar={setSesion}
+        alReiniciar={() => {
+          // Vaciar y resembrar: útil tras actualizar la app (los datos viejos de
+          // IndexedDB no conocen las piezas nuevas: planta, agenda, roles…).
+          repo.vaciar().then(() => {
+            sembrar(repo);
+          });
+        }}
+      />
+    );
 
   const ctx: ContextoExtension = {
     repo,
@@ -143,6 +174,7 @@ export default function App() {
       ctx={ctx}
       alSalir={() => {
         auth.salir();
+        temaPorDefecto();
         setSesion(null);
       }}
     />

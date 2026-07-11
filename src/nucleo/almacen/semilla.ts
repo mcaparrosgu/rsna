@@ -6,7 +6,7 @@
 import type { Repositorio } from "./repositorio";
 import type {
   Patient, Practitioner, PractitionerRole, Condition, MedicationRequest,
-  Observation, Encounter, Consent, Flag,
+  Observation, Encounter, Consent, Flag, Appointment, Task,
 } from "../fhir/tipos";
 import { ahora, ponerExt } from "../fhir/utilidades";
 import { EXT } from "../fhir/tipos";
@@ -207,4 +207,104 @@ export function sembrar(repo: Repositorio): void {
     effectiveDateTime: haceDias(1),
     note: [{ text: "Todos los parámetros dentro de rango de referencia.", time: haceDias(1) }],
   });
+
+  // ---------- Profesionales de otros roles (mejora 2g: colores del historial) ----------
+  const otros: { id: string; nombre: string; rol: string }[] = [
+    { id: "prof-tsocial", nombre: "TS Rosa Camps", rol: "trabajo-social" },
+    { id: "prof-trauma", nombre: "Dr. Julen Etxeberria", rol: "traumatologia" },
+    { id: "prof-gine", nombre: "Dra. Marta Ríos", rol: "ginecologia" },
+  ];
+  for (const o of otros) {
+    repo.guardar<Practitioner>({ resourceType: "Practitioner", id: o.id, name: [{ text: o.nombre }] });
+    repo.guardar<PractitionerRole>({
+      resourceType: "PractitionerRole", id: `rol-${o.id}`,
+      practitioner: { reference: `Practitioner/${o.id}`, display: o.nombre },
+      code: [{ text: o.rol }],
+    });
+  }
+  // Entradas históricas de distintos roles en la HC de Carme (pac-1).
+  repo.guardar<Encounter>({
+    resourceType: "Encounter", id: "enc-1-enf", status: "finished",
+    class: { code: "AMB", display: "Presencial" },
+    subject: { reference: "Patient/pac-1" },
+    participant: [{ individual: { reference: "Practitioner/prof-enfermero", display: "Enf. Marc Soler" } }],
+    period: { start: haceDias(30), end: haceDias(30) },
+    reasonCode: [{ text: "Consulta de enfermería: educación diabetológica, revisión de pies sin lesiones, refuerzo de dieta y autocontroles." }],
+  });
+  repo.guardar<Encounter>({
+    resourceType: "Encounter", id: "enc-1-ts", status: "finished",
+    class: { code: "AMB", display: "Presencial" },
+    subject: { reference: "Patient/pac-1" },
+    participant: [{ individual: { reference: "Practitioner/prof-tsocial", display: "TS Rosa Camps" } }],
+    period: { start: haceDias(60), end: haceDias(60) },
+    reasonCode: [{ text: "Valoración social: vive sola, red de apoyo limitada. Se tramita servicio de ayuda a domicilio 2 días/semana." }],
+  });
+  repo.guardar<Encounter>({
+    resourceType: "Encounter", id: "enc-1-gine", status: "finished",
+    class: { code: "AMB", display: "Presencial" },
+    subject: { reference: "Patient/pac-1" },
+    participant: [{ individual: { reference: "Practitioner/prof-gine", display: "Dra. Marta Ríos" } }],
+    period: { start: haceDias(200), end: haceDias(200) },
+    reasonCode: [{ text: "Revisión ginecológica programada: citología dentro de la normalidad. Próximo control según protocolo." }],
+  });
+  repo.guardar<Encounter>({
+    resourceType: "Encounter", id: "enc-1-trauma", status: "finished",
+    class: { code: "AMB", display: "Presencial" },
+    subject: { reference: "Patient/pac-3" },
+    participant: [{ individual: { reference: "Practitioner/prof-trauma", display: "Dr. Julen Etxeberria" } }],
+    period: { start: haceDias(6), end: haceDias(6) },
+    reasonCode: [{ text: "Consulta de traumatología: lumbalgia mecánica sin signos de alarma. Pauta de ejercicio y control en AP." }],
+  });
+
+  // ---------- Agenda de HOY (mejora 2h: vista Inicio) ----------
+  function hoyALas(h: number, m = 0): string {
+    const d = new Date();
+    d.setHours(h, m, 0, 0);
+    return d.toISOString();
+  }
+  const agenda: { id: string; pac: string; nombre: string; hora: [number, number]; tipo: string; quien: string }[] = [
+    { id: "cita-hoy-1", pac: "pac-1", nombre: "Carme Oliveras Gassó", hora: [9, 0], tipo: "presencial", quien: "prof-medica" },
+    { id: "cita-hoy-2", pac: "pac-2", nombre: "Antoni Pujol Serra", hora: [9, 20], tipo: "llamada", quien: "prof-medica" },
+    { id: "cita-hoy-3", pac: "pac-3", nombre: "Núria Ferrer Mas", hora: [10, 0], tipo: "trámite — informe", quien: "prof-medica" },
+    { id: "cita-hoy-4", pac: "pac-1", nombre: "Carme Oliveras Gassó", hora: [11, 30], tipo: "consulta de HC de enfermería", quien: "prof-medica" },
+    { id: "cita-hoy-5", pac: "pac-2", nombre: "Antoni Pujol Serra", hora: [12, 0], tipo: "interconsulta", quien: "prof-medica" },
+    { id: "cita-hoy-6", pac: "pac-1", nombre: "Carme Oliveras Gassó", hora: [8, 30], tipo: "presencial", quien: "prof-enfermero" },
+    { id: "cita-hoy-7", pac: "pac-2", nombre: "Antoni Pujol Serra", hora: [10, 30], tipo: "llamada", quien: "prof-enfermero" },
+  ];
+  for (const c of agenda) {
+    repo.guardar<Appointment>({
+      resourceType: "Appointment", id: c.id, status: "booked",
+      description: c.tipo,
+      start: hoyALas(c.hora[0], c.hora[1]),
+      serviceType: [{ text: c.tipo }],
+      participant: [
+        { actor: { reference: `Patient/${c.pac}`, display: c.nombre }, status: "accepted" },
+        { actor: { reference: `Practitioner/${c.quien}` }, status: "accepted" },
+      ],
+    });
+  }
+
+  // ---------- Tareas personales del día (mejora 2h: bloques Importantes / A tener en cuenta) ----------
+  const tareas: { id: string; quien: string; nombre: string; texto: string; importante: boolean; dias: number }[] = [
+    { id: "tp-1", quien: "prof-medica", nombre: "Dra. Laia Vendrell", texto: "Revisar analítica de control de Carme antes de la visita", importante: true, dias: 0 },
+    { id: "tp-2", quien: "prof-medica", nombre: "Dra. Laia Vendrell", texto: "Firmar partes de confirmación de IT pendientes", importante: true, dias: 1 },
+    { id: "tp-3", quien: "prof-medica", nombre: "Dra. Laia Vendrell", texto: "Preparar sesión clínica del jueves (casos de IC)", importante: false, dias: 4 },
+    { id: "tp-4", quien: "prof-medica", nombre: "Dra. Laia Vendrell", texto: "Responder interconsulta no urgente de dermatología", importante: false, dias: 7 },
+    { id: "tp-5", quien: "prof-enfermero", nombre: "Enf. Marc Soler", texto: "Llamar a Antoni por la subida de peso (alerta RPM)", importante: true, dias: 0 },
+    { id: "tp-6", quien: "prof-enfermero", nombre: "Enf. Marc Soler", texto: "Reponer material de curas de la sala 2", importante: false, dias: 2 },
+  ];
+  for (const t of tareas) {
+    const limite = new Date();
+    limite.setDate(limite.getDate() + t.dias);
+    limite.setHours(23, 59, 59, 0);
+    repo.guardar<Task>({
+      resourceType: "Task", id: t.id, status: "requested", intent: "order",
+      priority: t.importante ? "urgent" : "routine",
+      code: { text: "tarea-personal" },
+      description: t.texto,
+      owner: { reference: `Practitioner/${t.quien}`, display: t.nombre },
+      authoredOn: ahora(),
+      restriction: { period: { end: limite.toISOString() } },
+    });
+  }
 }

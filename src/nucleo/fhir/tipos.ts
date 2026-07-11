@@ -64,6 +64,10 @@ export const EXT = {
   DECISION_HUMANA: "https://rsna.example/fhir/ext/decision-humana", // 'aceptada' | 'editada' | 'rechazada'
   CANAL: "https://rsna.example/fhir/ext/canal", // 'wearable' | 'llamada-ia' | 'manual' | 'email' | 'whatsapp' | 'llamada'
   VERIFICACION_IDENTIDAD: "https://rsna.example/fhir/ext/verificacion-identidad", // 'dni-verificado' | 'pendiente'
+  // Respuesta del profesional a un aviso CDSS (terminología de los CPOE reales, GAPS G-13):
+  // 'mantener' (override: el aviso reaparece en la próxima consulta) | 'retirada' | 'cronico' (suprimir aviso).
+  RESPUESTA_CDSS: "https://rsna.example/fhir/ext/respuesta-cdss",
+  CLAVE_REGLA: "https://rsna.example/fhir/ext/clave-regla", // identifica de forma estable la regla CDSS que generó el aviso
 } as const;
 
 // ---------- Base de todo recurso ----------
@@ -95,6 +99,7 @@ export interface Practitioner extends Resource {
 export type RolRSNA =
   | "medico-familia"
   | "enfermeria"
+  | "enfermeria-hospitalaria"
   | "administracion"
   | "paciente"; // preparado, sin extensión en esta fase
 
@@ -109,11 +114,22 @@ export interface PractitionerRole extends Resource {
 export interface Encounter extends Resource {
   resourceType: "Encounter";
   status: "planned" | "in-progress" | "finished" | "cancelled";
-  class?: Coding; // AMB (presencial) | VR (tele) | HH (domicilio)
+  class?: Coding; // AMB (presencial) | VR (tele) | HH (domicilio) | IMP (ingreso hospitalario)
   subject: Reference; // paciente
   participant?: { individual: Reference }[];
   period?: Period;
   reasonCode?: CodeableConcept[];
+  /** Dónde ocurre/ocurrió: en hospitalización, la cama (Location) — campo estándar FHIR. */
+  location?: { location: Reference }[];
+}
+
+/** Ubicación física: planta, habitación, cama (subconjunto del recurso FHIR Location). */
+export interface Location extends Resource {
+  resourceType: "Location";
+  status?: "active" | "inactive";
+  name?: string; // "Cama 301-A"
+  physicalType?: CodeableConcept; // 'bd' (bed) | 'wa' (ward) — vocabulario FHIR location-physical-type
+  partOf?: Reference; // la cama es parte de la planta
 }
 
 export interface Observation extends Resource {
@@ -151,6 +167,7 @@ export interface ServiceRequest extends Resource {
   status: "draft" | "active" | "on-hold" | "completed" | "revoked";
   intent: "proposal" | "order"; // proposal = borrador IA; order = firmado por el médico
   priority?: "routine" | "urgent" | "asap" | "stat"; // mapeo P4..P1
+  category?: CodeableConcept[]; // 'derivacion' (por defecto) | 'peticion-prueba' — campo estándar FHIR
   code?: CodeableConcept; // especialidad destino
   subject: Reference;
   requester?: Reference;
@@ -177,6 +194,10 @@ export interface Task extends Resource {
   intent: "order" | "proposal";
   priority?: "routine" | "urgent" | "asap" | "stat";
   code?: CodeableConcept;
+  /** Estado "de negocio" (campo estándar FHIR): fase de tramitación legible, p. ej. la fase de una derivación. */
+  businessStatus?: CodeableConcept;
+  /** Restricción temporal (estándar FHIR): usamos period.end como FECHA LÍMITE de la tarea. */
+  restriction?: { period?: Period };
   description?: string;
   for?: Reference; // paciente afectado
   requester?: Reference;
@@ -273,6 +294,7 @@ export type RecursoRSNA =
   | Communication
   | Consent
   | Flag
+  | Location
   | AuditEvent;
 
 export type TipoRecurso = RecursoRSNA["resourceType"];

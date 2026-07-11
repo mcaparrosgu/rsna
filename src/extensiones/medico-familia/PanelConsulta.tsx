@@ -1,40 +1,28 @@
 /**
  * EXTENSIÓN 1 · Panel "Consulta": el flujo central del médico.
  * 1) Selección de paciente → BRIEFING preconsulta de 5 puntos (A-06-2).
- * 2) Tarjetas CDSS de seguridad de medicación y revisión +2 años (A-06-3 + transversales).
- * 3) SCRIBE: consentimiento → escucha/transcripción → borrador SOAP → revisión → FIRMA (A-06-1).
- *    Al firmar, las acciones detectadas se convierten en propuestas (derivación, cita, documento, tarea).
+ * 2) Tarjetas CDSS de seguridad de medicación y revisión +2 años (A-06-3),
+ *    ahora con TRES RESPUESTAS del profesional (mejora 2b), con la terminología
+ *    de los CPOE reales (GAPS G-13):
+ *      · "Mantener pauta actual"  = override — el aviso reaparece en la próxima consulta
+ *      · "Retirar de la prescripción" = discontinue — detiene la MedicationRequest
+ *      · "Tratamiento crónico/indefinido" = suprimir el aviso (deja de avisar)
+ *    Cada respuesta se persiste como DetectedIssue con la clave estable de la
+ *    regla y queda auditada.
+ * 3) SCRIBE compartido del núcleo (A-06-1 · G-2): inicio automático con
+ *    consentimiento verificado (mejora 2a) y doble confirmación al descartar (2c).
  */
-import { useMemo, useRef, useState } from "react";
+import { useState } from "react";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
+import { Scribe } from "../../nucleo/ui/Scribe";
 import type {
-  Appointment, Condition, Consent, DocumentReference, Encounter, Flag, MedicationRequest,
-  Observation, Patient, ServiceRequest, Task,
+  Appointment, Condition, DetectedIssue, DocumentReference, Encounter, Flag,
+  MedicationRequest, Observation, Patient, ServiceRequest, Task,
 } from "../../nucleo/fhir/tipos";
 import { EXT } from "../../nucleo/fhir/tipos";
-import {
-  ahora, edad, fechaCorta, fechaHora, nombreDe, nuevoId, ponerExt, refDe,
-} from "../../nucleo/fhir/utilidades";
-import type { DeteccionAccion, NotaEstructurada } from "../../nucleo/ia/pasarela";
-
-// ---- Reconocimiento de voz del navegador (Web Speech API, estándar W3C — GAPS G-2) ----
-type Reconocedor = { start: () => void; stop: () => void } | null;
-function crearReconocedor(alTexto: (t: string) => void): Reconocedor {
-  const w = window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any };
-  const Clase = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-  if (!Clase) return null;
-  const r = new Clase();
-  r.lang = "es-ES";
-  r.continuous = true;
-  r.interimResults = false;
-  r.onresult = (ev: any) => {
-    let texto = "";
-    for (let i = ev.resultIndex; i < ev.results.length; i++) texto += ev.results[i][0].transcript + ". ";
-    alTexto(texto);
-  };
-  return r;
-}
+import { ahora, edad, fechaCorta, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
+import type { DeteccionAccion, TarjetaCDSS } from "../../nucleo/ia/pasarela";
 
 export function crearPanelConsulta(ctx: ContextoExtension) {
   return function PanelConsulta() {
@@ -63,7 +51,19 @@ export function crearPanelConsulta(ctx: ContextoExtension) {
           <TarjetasCDSS ctx={ctx} paciente={paciente} />
         </Seccion>
         <Seccion titulo="Documentación de la consulta (scribe)">
-          <Scribe ctx={ctx} paciente={paciente} />
+          <Scribe
+            ctx={ctx}
+            paciente={paciente}
+            opciones={{
+              tipoNota: "Nota de consulta",
+              autoInicio: true,
+              ejemplo:
+                "Ejemplo para probar: La paciente refiere dolor lumbar desde hace tres semanas que no cede con paracetamol. " +
+                "Exploración: tensión 145 sobre 92, dolor a la palpación paravertebral. " +
+                "Derivo a traumatología. Control en 2 semanas. Necesita justificante para el trabajo.",
+              alProponerAccion: (p, a) => proponerAccion(ctx, p, a),
+            }}
+          />
         </Seccion>
       </>
     );
@@ -137,191 +137,164 @@ function Pendientes({ ctx, pid }: { ctx: ContextoExtension; pid: string }) {
   );
 }
 
-// ---------- A-06-3 · Tarjetas CDSS (formato CDS Hooks) ----------
+// ---------- A-06-3 · Tarjetas CDSS con tres respuestas persistentes (mejora 2b) ----------
+
+type RespuestaCDSS = "mantener" | "retirada" | "cronico";
+
+/** Última respuesta registrada del profesional para una regla (DetectedIssue con clave estable). */
+function respuestaRegistrada(ctx: ContextoExtension, claveRegla: string): { respuesta: RespuestaCDSS; fecha?: string } | null {
+  const issue = ctx.repo.buscar<DetectedIssue>("DetectedIssue", (i) => leerExt(i, EXT.CLAVE_REGLA) === claveRegla)[0];
+  const respuesta = issue ? (leerExt(issue, EXT.RESPUESTA_CDSS) as RespuestaCDSS | undefined) : undefined;
+  if (!issue || !respuesta) return null;
+  return { respuesta, fecha: issue.mitigation?.[issue.mitigation.length - 1]?.date };
+}
+
+function esHoy(iso?: string): boolean {
+  if (!iso) return false;
+  return new Date(iso).toDateString() === new Date().toDateString();
+}
 
 function TarjetasCDSS({ ctx, paciente }: { ctx: ContextoExtension; paciente: Patient }) {
+  const [motivos, setMotivos] = useState<Record<string, string>>({});
+  const [retirarId, setRetirarId] = useState<Record<string, string>>({}); // qué medicación retirar en tarjetas con 2 implicadas
+
   const medicaciones = ctx.repo.buscar<MedicationRequest>(
     "MedicationRequest",
     (m) => m.subject.reference === `Patient/${paciente.id}`
   );
   const tarjetas = ctx.ia.evaluarMedicacion(medicaciones);
+
+  // Filtro por respuesta previa: 'cronico' no vuelve a avisar; 'mantener' reaparece
+  // en la próxima consulta (operativamente: al día siguiente — DECISIONES D-19).
+  const silenciadas = tarjetas.filter((t) => respuestaRegistrada(ctx, t.claveRegla)?.respuesta === "cronico");
+  const visibles = tarjetas.filter((t) => {
+    const r = respuestaRegistrada(ctx, t.claveRegla);
+    if (!r) return true;
+    if (r.respuesta === "cronico") return false;
+    if (r.respuesta === "mantener") return !esHoy(r.fecha);
+    return true; // 'retirada' desaparece sola al detenerse la medicación
+  });
+
+  function responder(t: TarjetaCDSS, respuesta: RespuestaCDSS) {
+    const motivo = motivos[t.id]?.trim();
+
+    // 'Retirar de la prescripción' (discontinue): detiene la MedicationRequest elegida.
+    if (respuesta === "retirada") {
+      const idMed = t.medicacionesImplicadas.length > 1 ? retirarId[t.id] ?? t.medicacionesImplicadas[0] : t.medicacionesImplicadas[0];
+      const med = ctx.repo.leer<MedicationRequest>("MedicationRequest", idMed);
+      if (!med) return;
+      med.status = "stopped";
+      ponerExt(med, EXT.DECISION_HUMANA, "aceptada"); // el médico acepta la sugerencia de seguridad
+      ctx.repo.guardar(med);
+      ctx.auditoria.registrar("U", `Medicación retirada de la prescripción tras aviso CDSS: ${med.medicationCodeableConcept.text}${motivo ? ` — motivo: ${motivo}` : ""}`, med, "seguridad-medicacion");
+    }
+
+    // Persistir la respuesta como DetectedIssue con la clave estable de la regla.
+    let issue = ctx.repo.buscar<DetectedIssue>("DetectedIssue", (i) => leerExt(i, EXT.CLAVE_REGLA) === t.claveRegla)[0];
+    if (!issue) {
+      issue = {
+        resourceType: "DetectedIssue",
+        id: nuevoId("issue"),
+        status: "preliminary",
+        code: { text: "aviso-cdss" },
+        severity: t.indicator === "critical" ? "high" : t.indicator === "warning" ? "moderate" : "low",
+        patient: refDe("Patient", paciente.id, nombreDe(paciente)),
+        identifiedDateTime: ahora(),
+        detail: t.resumen,
+        implicated: t.medicacionesImplicadas.map((id) => refDe("MedicationRequest", id)),
+      };
+      ponerExt(issue, EXT.ORIGEN, "ia");
+      ponerExt(issue, EXT.CLAVE_REGLA, t.claveRegla);
+    }
+    ponerExt(issue, EXT.RESPUESTA_CDSS, respuesta);
+    issue.status = respuesta === "retirada" ? "mitigated" : respuesta === "cronico" ? "final" : "preliminary";
+    const ETIQUETA: Record<RespuestaCDSS, string> = {
+      mantener: "Mantener pauta actual (override) — el aviso reaparecerá en la próxima consulta",
+      retirada: "Retirar de la prescripción (discontinue)",
+      cronico: "Tratamiento crónico/indefinido — dejar de avisar",
+    };
+    issue.mitigation = [
+      ...(issue.mitigation ?? []),
+      { action: { text: `${ETIQUETA[respuesta]}${motivo ? ` · motivo: ${motivo}` : ""}` }, date: ahora(), author: refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre) },
+    ];
+    ctx.repo.guardar(issue);
+    ctx.auditoria.registrar("U", `Respuesta a aviso CDSS «${t.resumen}»: ${ETIQUETA[respuesta]}`, issue, "seguridad-medicacion");
+  }
+
+  function reactivar(t: TarjetaCDSS) {
+    const issue = ctx.repo.buscar<DetectedIssue>("DetectedIssue", (i) => leerExt(i, EXT.CLAVE_REGLA) === t.claveRegla)[0];
+    if (!issue) return;
+    ponerExt(issue, EXT.RESPUESTA_CDSS, "mantener"); // vuelve al circuito normal (reaparece)
+    issue.status = "preliminary";
+    issue.mitigation = [...(issue.mitigation ?? []), { action: { text: "Aviso reactivado por el profesional" }, date: ahora() }];
+    ctx.repo.guardar(issue);
+    ctx.auditoria.registrar("U", `Aviso CDSS reactivado: ${t.resumen}`, issue, "seguridad-medicacion");
+  }
+
   if (!tarjetas.length) return <Tarjeta><p>Sin avisos para este paciente.</p></Tarjeta>;
   return (
     <>
-      {tarjetas.map((t) => (
-        <Tarjeta key={t.id}>
-          <div className="fila separada">
-            <strong>{t.resumen}</strong>
-            <Insignia tipo={t.indicator === "critical" ? "alerta" : t.indicator === "warning" ? "aviso" : "neutra"}>
-              {t.indicator === "critical" ? "Crítico" : t.indicator === "warning" ? "Precaución" : "Informativo"}
-            </Insignia>
-          </div>
-          <p>{t.detalle}</p>
-          <p className="nota-pie">Fuente de la regla: {t.fuente}. Es una sugerencia — la decisión clínica es tuya (Ley 41/2002).</p>
-        </Tarjeta>
-      ))}
-    </>
-  );
-}
-
-// ---------- A-06-1 · Scribe: consentimiento → transcripción → borrador → firma ----------
-
-function Scribe({ ctx, paciente }: { ctx: ContextoExtension; paciente: Patient }) {
-  const [transcripcion, setTranscripcion] = useState("");
-  const [escuchando, setEscuchando] = useState(false);
-  const [nota, setNota] = useState<NotaEstructurada | null>(null);
-  const [editada, setEditada] = useState(false);
-  const reconocedor = useRef<Reconocedor>(null);
-
-  const consentimiento = ctx.repo.buscar<Consent>(
-    "Consent",
-    (c) => c.patient.reference === `Patient/${paciente.id}` && c.status === "active" &&
-      c.category.some((cat) => cat.text === "grabacion-consulta") && c.provision?.type === "permit"
-  )[0];
-
-  const soportaVoz = useMemo(
-    () => Boolean((window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition),
-    []
-  );
-
-  function alternarEscucha() {
-    if (escuchando) {
-      reconocedor.current?.stop();
-      setEscuchando(false);
-      return;
-    }
-    reconocedor.current = crearReconocedor((t) => setTranscripcion((prev) => prev + t));
-    reconocedor.current?.start();
-    setEscuchando(true);
-    ctx.auditoria.registrar("E", `Inicio de captura de audio de consulta (consentimiento ${consentimiento?.id})`, undefined, "documentacion-asistida");
-  }
-
-  function generarBorrador() {
-    const n = ctx.ia.estructurarNota(transcripcion);
-    setNota(n);
-    setEditada(false);
-    ctx.auditoria.registrar("C", "Borrador de nota generado por IA (pendiente de revisión)", undefined, "documentacion-asistida");
-  }
-
-  function firmar() {
-    if (!nota) return;
-    const texto =
-      `NOTA DE CONSULTA (SOAP)\n\nS · ${nota.subjetivo}\n\nO · ${nota.objetivo}\n\nV · ${nota.valoracion}\n\nP · ${nota.plan}`;
-    const doc: DocumentReference = {
-      resourceType: "DocumentReference",
-      id: nuevoId("doc"),
-      status: "current",
-      docStatus: "final", // firmada
-      type: { text: "Nota de consulta" },
-      subject: refDe("Patient", paciente.id, nombreDe(paciente)),
-      date: ahora(),
-      author: [refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre)],
-      description: nota.codigosCIESugeridos.map((c) => `${c.display} (${c.code})`).join("; "),
-      content: [{ attachment: { contentType: "text/plain", data: btoa(unescape(encodeURIComponent(texto))), title: "nota-soap.txt" } }],
-    };
-    ponerExt(doc, EXT.ORIGEN, "ia");
-    ponerExt(doc, EXT.DECISION_HUMANA, editada ? "editada" : "aceptada"); // D-16
-    ctx.repo.guardar(doc);
-    ctx.auditoria.registrar("U", `Nota firmada (borrador IA ${editada ? "EDITADO" : "aceptado tal cual"})`, doc, "documentacion-asistida");
-
-    // Las acciones detectadas pasan a propuestas para sus paneles (nunca se ejecutan solas).
-    for (const a of nota.accionesDetectadas) proponerAccion(ctx, paciente, a);
-    setNota(null);
-    setTranscripcion("");
-  }
-
-  if (!consentimiento) {
-    return (
-      <Tarjeta>
-        <p>
-          <Insignia tipo="alerta">Bloqueado</Insignia> No consta consentimiento activo de grabación de consulta para este
-          paciente. El scribe no puede activarse sin él (RGPD art. 9 — ver supervision-normativas/).
-        </p>
-      </Tarjeta>
-    );
-  }
-
-  return (
-    <>
-      <Tarjeta>
-        <div className="fila separada">
-          <span>
-            <Insignia tipo="firmado">Consentimiento verificado</Insignia>{" "}
-            <small>grabación de consulta · {fechaCorta(consentimiento.dateTime)}</small>
-          </span>
-          {soportaVoz ? (
-            <button className={escuchando ? "peligro" : "primario"} onClick={alternarEscucha}>
-              {escuchando ? "■ Detener escucha" : "● Escuchar consulta"}
-            </button>
-          ) : (
-            <Insignia tipo="neutra">Este navegador no expone micrófono — usa el modo texto</Insignia>
-          )}
-        </div>
-        <label style={{ marginTop: "0.6rem" }}>Transcripción de la consulta (editable)</label>
-        <textarea
-          value={transcripcion}
-          onChange={(e) => setTranscripcion(e.target.value)}
-          placeholder={
-            "Ejemplo para probar: La paciente refiere dolor lumbar desde hace tres semanas que no cede con paracetamol. " +
-            "Exploración: tensión 145 sobre 92, dolor a la palpación paravertebral. " +
-            "Derivo a traumatología. Control en 2 semanas. Necesita justificante para el trabajo."
-          }
-        />
-        <div className="fila" style={{ marginTop: "0.5rem" }}>
-          <button className="primario" disabled={!transcripcion.trim()} onClick={generarBorrador}>
-            Generar borrador de nota
-          </button>
-        </div>
-      </Tarjeta>
-
-      {nota && (
-        <Tarjeta borradorIA>
-          <div className="fila separada">
-            <h3>Borrador de nota SOAP</h3>
-            <Insignia tipo="ia">Propuesta de IA · sin firmar</Insignia>
-          </div>
-          {(["subjetivo", "objetivo", "valoracion", "plan"] as const).map((campo) => (
-            <div key={campo}>
-              <label>{campo === "valoracion" ? "Valoración" : campo[0].toUpperCase() + campo.slice(1)}</label>
-              <textarea
-                style={{ minHeight: 56 }}
-                value={nota[campo]}
-                onChange={(e) => {
-                  setNota({ ...nota, [campo]: e.target.value });
-                  setEditada(true);
-                }}
-              />
+      {visibles.map((t) => {
+        const respuestaPrevia = respuestaRegistrada(ctx, t.claveRegla);
+        const medsImplicadas = t.medicacionesImplicadas
+          .map((id) => ctx.repo.leer<MedicationRequest>("MedicationRequest", id))
+          .filter(Boolean) as MedicationRequest[];
+        return (
+          <Tarjeta key={t.id}>
+            <div className="fila separada">
+              <strong>{t.resumen}</strong>
+              <Insignia tipo={t.indicator === "critical" ? "alerta" : t.indicator === "warning" ? "aviso" : "neutra"}>
+                {t.indicator === "critical" ? "Crítico" : t.indicator === "warning" ? "Precaución" : "Informativo"}
+              </Insignia>
             </div>
-          ))}
-          {nota.accionesDetectadas.length > 0 && (
-            <>
-              <label style={{ marginTop: "0.5rem" }}>Acciones detectadas en la conversación (se crearán como propuestas al firmar)</label>
-              {nota.accionesDetectadas.map((a, i) => (
-                <p key={i}>
-                  <Insignia tipo="ia">{a.tipo}</Insignia> {a.detalle}{" "}
-                  <small>· disparada por: «{a.fragmento.slice(0, 90)}»</small>
-                </p>
-              ))}
-            </>
-          )}
-          <div className="fila" style={{ marginTop: "0.6rem" }}>
-            <button className="primario" onClick={firmar}>✓ Revisar y firmar</button>
-            <button onClick={() => setNota(null)}>Descartar borrador</button>
-          </div>
-          <p className="nota-pie">
-            Nada de este borrador entra en la historia hasta tu firma. La firma registra si lo aceptaste tal cual o lo
-            editaste (AuditEvent — AI Act art. 12/14).
-          </p>
+            <p>{t.detalle}</p>
+            {respuestaPrevia?.respuesta === "mantener" && (
+              <p><Insignia tipo="neutra">Reaparecido</Insignia> <small>En la consulta anterior se decidió mantener la pauta ({fechaCorta(respuestaPrevia.fecha)}).</small></p>
+            )}
+            <label style={{ marginTop: "0.4rem" }}>Motivo (opcional — queda auditado)</label>
+            <input
+              value={motivos[t.id] ?? ""}
+              onChange={(e) => setMotivos({ ...motivos, [t.id]: e.target.value })}
+              placeholder="p. ej. beneficio supera el riesgo, pauta de hematología…"
+            />
+            <div className="fila" style={{ marginTop: "0.5rem" }}>
+              <button onClick={() => responder(t, "mantener")}>Mantener pauta actual</button>
+              {medsImplicadas.length > 1 && (
+                <select style={{ width: "auto" }} value={retirarId[t.id] ?? medsImplicadas[0].id} onChange={(e) => setRetirarId({ ...retirarId, [t.id]: e.target.value })}>
+                  {medsImplicadas.map((m) => <option key={m.id} value={m.id}>{m.medicationCodeableConcept.text}</option>)}
+                </select>
+              )}
+              <button className="peligro" onClick={() => responder(t, "retirada")}>Retirar de la prescripción</button>
+              <button onClick={() => responder(t, "cronico")}>Tratamiento crónico/indefinido</button>
+            </div>
+            <p className="nota-pie">
+              «Mantener pauta» = override: el aviso reaparecerá en la próxima consulta. «Tratamiento crónico» deja de
+              avisar (el aviso sigue visible en la pestaña Medicación y puede reactivarse). Terminología de los CPOE
+              reales (GAPS G-13). Fuente de la regla: {t.fuente}. La decisión clínica es tuya (Ley 41/2002).
+            </p>
+          </Tarjeta>
+        );
+      })}
+      {visibles.length === 0 && <Tarjeta><p>Sin avisos pendientes para este paciente en esta consulta.</p></Tarjeta>}
+      {silenciadas.length > 0 && (
+        <Tarjeta>
+          <small>
+            {silenciadas.length} aviso(s) silenciado(s) como tratamiento crónico/indefinido:{" "}
+            {silenciadas.map((t) => (
+              <span key={t.id}>
+                {t.resumen} <button style={{ fontSize: "0.72rem", padding: "0.1rem 0.4rem" }} onClick={() => reactivar(t)}>volver a avisar</button>{" "}
+              </span>
+            ))}
+          </small>
         </Tarjeta>
       )}
-
-      <HistorialNotas ctx={ctx} paciente={paciente} />
     </>
   );
 }
 
-/** Convierte una acción detectada por el scribe en una PROPUESTA en el recurso adecuado. */
-function proponerAccion(ctx: ContextoExtension, paciente: Patient, a: DeteccionAccion) {
+// ---------- Acciones detectadas por el scribe → propuestas (nunca se ejecutan solas) ----------
+
+export function proponerAccion(ctx: ContextoExtension, paciente: Patient, a: DeteccionAccion) {
   const pacienteRef = refDe("Patient", paciente.id, nombreDe(paciente));
   if (a.tipo === "derivacion") {
     const sr: ServiceRequest = {
@@ -329,6 +302,7 @@ function proponerAccion(ctx: ContextoExtension, paciente: Patient, a: DeteccionA
       id: nuevoId("der"),
       status: "draft" as const,
       intent: "proposal" as const,
+      category: [{ text: "derivacion" }],
       code: { text: a.detalle.replace(/^Derivación a\s*/i, "") },
       subject: pacienteRef,
       authoredOn: ahora(),
@@ -348,12 +322,13 @@ function proponerAccion(ctx: ContextoExtension, paciente: Patient, a: DeteccionA
     ponerExt(ap, EXT.ORIGEN, "ia");
     ctx.repo.guardar(ap);
   } else if (a.tipo === "documento") {
+    const esJustificante = /justificante/i.test(a.detalle);
     const doc: DocumentReference = {
       resourceType: "DocumentReference",
       id: nuevoId("doc"),
       status: "current" as const,
       docStatus: "preliminary" as const,
-      type: { text: a.detalle },
+      type: { text: esJustificante ? "Justificante de asistencia" : a.detalle },
       subject: pacienteRef,
       date: ahora(),
       content: [{ attachment: { contentType: "text/plain", title: a.detalle } }],
@@ -377,23 +352,4 @@ function proponerAccion(ctx: ContextoExtension, paciente: Patient, a: DeteccionA
     ctx.eventos.publicar("tarea.creada", t.id);
   }
   ctx.auditoria.registrar("C", `Propuesta creada desde scribe: ${a.tipo} — ${a.detalle}`, undefined, "accion-detectada-en-consulta");
-}
-
-function HistorialNotas({ ctx, paciente }: { ctx: ContextoExtension; paciente: Patient }) {
-  const notas = ctx.repo.buscar<DocumentReference>(
-    "DocumentReference",
-    (d) => d.subject?.reference === `Patient/${paciente.id}` && d.type?.text === "Nota de consulta"
-  );
-  if (!notas.length) return null;
-  return (
-    <Tarjeta>
-      <h3>Notas firmadas de este paciente</h3>
-      {notas.map((n) => (
-        <p key={n.id}>
-          <Insignia tipo="firmado">Firmada</Insignia> {fechaHora(n.date)} · {n.description || "sin códigos"} ·{" "}
-          <small>decisión sobre el borrador IA: {n.extension?.find((e) => e.url === EXT.DECISION_HUMANA)?.valueString}</small>
-        </p>
-      ))}
-    </Tarjeta>
-  );
 }

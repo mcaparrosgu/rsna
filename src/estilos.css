@@ -1,29 +1,128 @@
 /*
  * RSNA · Sistema visual del núcleo.
- * Identidad: herramienta clínica sobria. Tipografía del sistema (D-11: cero
- * recursos de terceros). El elemento distintivo es el CÓDIGO DE ORIGEN:
- * todo lo propuesto por la IA y aún sin firmar se muestra con borde ámbar
- * discontinuo ("costura sin rematar"); al firmarlo, pasa a trazo continuo
- * neutro. El estado normativo se VE, no se explica.
+ * Identidad: herramienta clínica sobria para SESIONES LARGAS. Tipografía del
+ * sistema (D-11: cero recursos de terceros).
+ *
+ * Paleta (mejoras etapa adicional, punto 1 — ver DECISIONES D-17 y GAPS G-12):
+ * base NEUTRA de bajo estímulo inspirada en el manual de diseño digital del NHS
+ * (fondo gris muy claro en vez de blanco puro; texto gris-pizarra oscuro en vez
+ * de negro puro; contraste AA en texto) y en el sistema de diseño de Better/openEHR
+ * (los colores saturados se RESERVAN para semántica clínica; tema oscuro para
+ * turnos de noche). El elemento distintivo se mantiene: el CÓDIGO DE ORIGEN —
+ * todo lo propuesto por la IA y aún sin firmar lleva borde ámbar discontinuo
+ * ("costura sin rematar"); al firmarlo pasa a trazo continuo neutro.
+ *
+ * Temas por usuario ([data-tema], ver nucleo/ui/tema.ts): solo cambia el
+ * "ambiente" neutro; la semántica (ámbar IA / rojo crítico / verde firmado)
+ * es constante en todos los temas.
  */
-:root {
-  --tinta: #22302c;        /* texto principal: verde-grafito */
-  --tinta-suave: #5c6b66;
-  --papel: #f4f4ef;        /* fondo: papel clínico */
-  --papel-alzado: #ffffff;
-  --linea: #d8dcd4;
-  --pino: #0f3d3e;         /* identidad: verde pino profundo (cabecera, acción principal) */
-  --pino-claro: #eaf1ef;
-  --ambar: #b97a1b;        /* origen IA sin firmar */
-  --ambar-fondo: #fdf6e9;
-  --alerta: #a4362c;       /* crítico */
-  --alerta-fondo: #fbeeec;
+:root, :root[data-tema="neutro"] {
+  --tinta: #26313a;          /* texto principal: gris-pizarra (no negro puro) */
+  --tinta-suave: #5d6b76;
+  --papel: #eef1f3;          /* fondo: gris frío muy claro (no blanco puro) */
+  --papel-alzado: #fcfdfd;
+  --linea: #d8dee2;
+  --primario: #3a5a72;       /* acción principal: azul pizarra desaturado */
+  --primario-oscuro: #2e4a5f;
+  --primario-claro: #e7edf1;
+  --primario-texto: #ffffff;
+  --lateral-fondo: #2c3e4c;
+  --lateral-texto: #d7dfe5;
+  --lateral-texto-suave: #93a4b0;
+  --ambar: #a8721f;          /* origen IA sin firmar (semántica constante) */
+  --ambar-fondo: #faf4e6;
+  --alerta: #a4362c;         /* crítico */
+  --alerta-fondo: #f9edeb;
   --ok: #2e6b4f;
-  --ok-fondo: #ebf3ee;
+  --ok-fondo: #eaf2ee;
+  /* Historial clínico: un color de fondo por rol profesional (pasteles de tono
+     diferenciado, texto oscuro encima — accesible y apto para daltonismo). */
+  --rol-medicina-familia: #dde8f2;
+  --rol-enfermeria: #dcebdf;
+  --rol-trabajo-social: #e7e0f1;
+  --rol-especialista: #d9ecee;
+  --rol-ginecologia: #f3e0e8;
+  --rol-otro: #e7e9ea;
   --radio: 10px;
-  --sombra: 0 1px 2px rgba(34, 48, 44, 0.08), 0 2px 8px rgba(34, 48, 44, 0.05);
+  --sombra: 0 1px 2px rgba(38, 49, 58, 0.07), 0 2px 8px rgba(38, 49, 58, 0.05);
   --fuente: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+:root[data-tema="salvia"] {
+  --tinta: #29332d;
+  --tinta-suave: #5e6b63;
+  --papel: #eef1ee;
+  --papel-alzado: #fcfdfc;
+  --linea: #d7ddd8;
+  --primario: #47685a;
+  --primario-oscuro: #3a5749;
+  --primario-claro: #e8efeb;
+  --lateral-fondo: #33473e;
+  --lateral-texto: #d8e1dc;
+  --lateral-texto-suave: #97a89f;
+}
+
+:root[data-tema="arena"] {
+  --tinta: #35302a;
+  --tinta-suave: #6e675c;
+  --papel: #f3f0e9;
+  --papel-alzado: #fdfcf9;
+  --linea: #e0dbd0;
+  --primario: #6e5f46;
+  --primario-oscuro: #5b4e39;
+  --primario-claro: #f0ece2;
+  --lateral-fondo: #423c31;
+  --lateral-texto: #e4ded2;
+  --lateral-texto-suave: #aba393;
+  --rol-medicina-familia: #e0e6ee;
+  --rol-enfermeria: #e0eadd;
+  --rol-trabajo-social: #e8e1ee;
+  --rol-especialista: #dcebe9;
+  --rol-ginecologia: #f2e1e4;
+  --rol-otro: #e9e6df;
+}
+
+:root[data-tema="noche"] {
+  --tinta: #dee6ea;
+  --tinta-suave: #9aa8b1;
+  --papel: #1a2126;
+  --papel-alzado: #242d34;
+  --linea: #38434c;
+  --primario: #729fbe;
+  --primario-oscuro: #8db3cf;
+  --primario-claro: #2b3a45;
+  --primario-texto: #10161a;
+  --lateral-fondo: #12181d;
+  --lateral-texto: #cbd6dd;
+  --lateral-texto-suave: #7f8f9a;
+  --ambar: #d9a44a;
+  --ambar-fondo: #35290f;
+  --alerta: #e08074;
+  --alerta-fondo: #402420;
+  --ok: #82c2a0;
+  --ok-fondo: #20342a;
+  --rol-medicina-familia: #263749;
+  --rol-enfermeria: #253b2b;
+  --rol-trabajo-social: #322b45;
+  --rol-especialista: #1f3d40;
+  --rol-ginecologia: #462c37;
+  --rol-otro: #2c343a;
+  --sombra: 0 1px 2px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+:root[data-tema="pino"] {
+  --tinta: #22302c;
+  --tinta-suave: #5c6b66;
+  --papel: #f4f4ef;
+  --papel-alzado: #ffffff;
+  --linea: #d8dcd4;
+  --primario: #0f3d3e;
+  --primario-oscuro: #145253;
+  --primario-claro: #eaf1ef;
+  --lateral-fondo: #0f3d3e;
+  --lateral-texto: #e8efec;
+  --lateral-texto-suave: #9fb8b2;
 }
 
 * { box-sizing: border-box; }
@@ -47,12 +146,12 @@ button {
   border: 1px solid var(--linea); background: var(--papel-alzado);
   color: var(--tinta); padding: 0.45rem 0.9rem;
 }
-button:hover { border-color: var(--pino); }
+button:hover { border-color: var(--primario); }
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
-  outline: 2px solid var(--pino); outline-offset: 2px;
+  outline: 2px solid var(--primario); outline-offset: 2px;
 }
-button.primario { background: var(--pino); color: #fff; border-color: var(--pino); font-weight: 600; }
-button.primario:hover { background: #145253; }
+button.primario { background: var(--primario); color: var(--primario-texto, #fff); border-color: var(--primario); font-weight: 600; }
+button.primario:hover { background: var(--primario-oscuro); border-color: var(--primario-oscuro); }
 button.peligro { color: var(--alerta); border-color: var(--alerta); background: var(--alerta-fondo); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 
@@ -62,24 +161,30 @@ input, textarea, select {
 }
 textarea { min-height: 120px; resize: vertical; }
 label { font-size: 0.82rem; font-weight: 600; color: var(--tinta-suave); display: block; margin-bottom: 0.2rem; }
+input[type="checkbox"] { width: auto; accent-color: var(--primario); }
 
 /* ---------- Estructura del shell ---------- */
 .app { display: flex; height: 100%; }
 .lateral {
-  width: 232px; flex-shrink: 0; background: var(--pino); color: #e8efec;
+  width: 232px; flex-shrink: 0; background: var(--lateral-fondo); color: var(--lateral-texto);
   display: flex; flex-direction: column; padding: 1rem 0.75rem;
 }
 .lateral .marca { font-weight: 700; font-size: 1.05rem; letter-spacing: 0.02em; padding: 0 0.5rem 0.75rem; }
-.lateral .marca small { display: block; color: #9fb8b2; font-weight: 400; font-size: 0.72rem; }
-.lateral nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.lateral .marca small { display: block; color: var(--lateral-texto-suave); font-weight: 400; font-size: 0.72rem; }
+.lateral nav { display: flex; flex-direction: column; gap: 2px; flex: 1; overflow-y: auto; }
 .lateral nav button {
-  background: transparent; border: none; color: #cfdeda; text-align: left;
+  background: transparent; border: none; color: var(--lateral-texto); opacity: 0.85; text-align: left;
   padding: 0.55rem 0.6rem; border-radius: 8px; font-size: 0.92rem;
 }
-.lateral nav button:hover { background: rgba(255,255,255,0.08); color: #fff; }
-.lateral nav button.activo { background: rgba(255,255,255,0.14); color: #fff; font-weight: 600; }
-.lateral .pie { font-size: 0.78rem; color: #9fb8b2; padding: 0.5rem; }
-.lateral .pie button { width: 100%; margin-top: 0.4rem; background: transparent; border: 1px solid rgba(255,255,255,0.25); color: #e8efec; }
+.lateral nav button:hover { background: rgba(255,255,255,0.08); opacity: 1; }
+.lateral nav button.activo { background: rgba(255,255,255,0.14); opacity: 1; font-weight: 600; }
+.lateral .pie { font-size: 0.78rem; color: var(--lateral-texto-suave); padding: 0.5rem; }
+.lateral .pie button { width: 100%; margin-top: 0.4rem; background: transparent; border: 1px solid rgba(255,255,255,0.25); color: var(--lateral-texto); }
+.lateral .pie select {
+  width: 100%; margin-top: 0.3rem; background: transparent; color: var(--lateral-texto);
+  border: 1px solid rgba(255,255,255,0.25); font-size: 0.78rem; padding: 0.3rem 0.4rem;
+}
+.lateral .pie select option { color: var(--tinta); background: var(--papel-alzado); }
 
 .contenido { flex: 1; overflow-y: auto; padding: 1.25rem 1.5rem 3rem; max-width: 1100px; }
 
@@ -90,15 +195,15 @@ label { font-size: 0.82rem; font-weight: 600; color: var(--tinta-suave); display
   .lateral { display: none; }
   .contenido { padding: 0.9rem 0.9rem 5rem; }
   .pestanas-inferiores {
-    display: flex; position: fixed; bottom: 0; left: 0; right: 0;
-    background: var(--pino); padding: 0.3rem 0.2rem calc(0.3rem + env(safe-area-inset-bottom));
+    display: flex; position: fixed; bottom: 0; left: 0; right: 0; overflow-x: auto;
+    background: var(--lateral-fondo); padding: 0.3rem 0.2rem calc(0.3rem + env(safe-area-inset-bottom));
     justify-content: space-around; z-index: 10;
   }
   .pestanas-inferiores button {
-    background: transparent; border: none; color: #cfdeda; font-size: 0.68rem;
+    background: transparent; border: none; color: var(--lateral-texto); opacity: 0.85; font-size: 0.68rem;
     display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 0.25rem 0.4rem;
   }
-  .pestanas-inferiores button.activo { color: #fff; font-weight: 700; }
+  .pestanas-inferiores button.activo { opacity: 1; font-weight: 700; }
   .pestanas-inferiores .icono { font-size: 1.15rem; }
 }
 
@@ -119,7 +224,7 @@ label { font-size: 0.82rem; font-weight: 600; color: var(--tinta-suave); display
 .insignia.firmado { background: var(--ok-fondo); color: var(--ok); border: 1px solid var(--ok); }
 .insignia.alerta { background: var(--alerta-fondo); color: var(--alerta); border: 1px solid var(--alerta); }
 .insignia.aviso { background: var(--ambar-fondo); color: var(--ambar); border: 1px solid var(--ambar); }
-.insignia.neutra { background: var(--pino-claro); color: var(--pino); border: 1px solid var(--pino); }
+.insignia.neutra { background: var(--primario-claro); color: var(--primario); border: 1px solid var(--primario); }
 
 .fila { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
 .fila.separada { justify-content: space-between; }
@@ -133,14 +238,72 @@ table.lista { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 table.lista th { text-align: left; font-size: 0.75rem; color: var(--tinta-suave); font-weight: 600; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--linea); }
 table.lista td { padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--linea); vertical-align: top; }
 
+/* Sub-pestañas dentro de un panel (Documentos y trámites, etc.) */
+.subpestanas { display: flex; gap: 0.4rem; border-bottom: 1px solid var(--linea); margin-bottom: 0.9rem; flex-wrap: wrap; }
+.subpestanas button {
+  border: none; background: transparent; border-radius: 8px 8px 0 0; color: var(--tinta-suave);
+  border-bottom: 2px solid transparent; padding: 0.4rem 0.8rem;
+}
+.subpestanas button.activo { color: var(--primario); border-bottom-color: var(--primario); font-weight: 600; }
+
+/* ---------- Vista Inicio: agenda, calendario y tablero de tareas ---------- */
+.calendario { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.calendario th { font-size: 0.7rem; color: var(--tinta-suave); padding: 0.2rem; text-transform: uppercase; }
+.calendario td { padding: 1px; }
+.calendario .dia {
+  width: 100%; border: 1px solid transparent; background: transparent; border-radius: 8px;
+  padding: 0.3rem 0.1rem; font-size: 0.82rem; position: relative; color: var(--tinta);
+}
+.calendario .dia:hover { border-color: var(--primario); }
+.calendario .dia.hoy { border-color: var(--primario); font-weight: 700; }
+.calendario .dia.elegido { background: var(--primario); color: var(--primario-texto, #fff); }
+.calendario .dia .punto {
+  display: block; width: 5px; height: 5px; border-radius: 50%; background: var(--ambar);
+  margin: 1px auto 0;
+}
+.calendario .dia.elegido .punto { background: var(--primario-texto, #fff); }
+.calendario .dia.otro-mes { opacity: 0.35; }
+
+/* Tablero de tareas estilo base de datos (patrón de tableros tipo Notion — GAPS G-16) */
+.tarea-fila {
+  display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.45rem 0.55rem;
+  border: 1px solid var(--linea); border-radius: 8px; margin-bottom: 0.35rem;
+  background: var(--papel-alzado);
+}
+.tarea-fila.hecha { opacity: 0.55; }
+.tarea-fila.hecha .tarea-texto { text-decoration: line-through; }
+.tarea-fila .tarea-texto { flex: 1; font-size: 0.9rem; }
+.tarea-fila .vencimiento {
+  font-size: 0.72rem; font-weight: 600; border-radius: 999px; padding: 0.05rem 0.5rem;
+  background: var(--primario-claro); color: var(--primario); white-space: nowrap;
+}
+.tarea-fila .vencimiento.vencida { background: var(--alerta-fondo); color: var(--alerta); }
+
+/* ---------- Historial clínico: color de fondo por rol del profesional ---------- */
+.hist-entrada {
+  border: 1px solid var(--linea); border-left-width: 5px; border-radius: 8px;
+  padding: 0.55rem 0.75rem; margin-bottom: 0.45rem;
+}
+.hist-entrada .hist-resumen {
+  font-weight: 700; margin-top: 0.2rem;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; /* máx. 4 líneas */
+}
+
+/* ---------- Panel de camas de planta (Ext. 4) ---------- */
+.camas-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0.7rem; }
+.cama { border: 1px solid var(--linea); border-radius: var(--radio); background: var(--papel-alzado); padding: 0.7rem 0.8rem; box-shadow: var(--sombra); }
+.cama.news-alta { border-color: var(--alerta); border-width: 2px; }
+.cama.news-media { border-color: var(--ambar); border-width: 2px; }
+.cama .cama-nombre { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; color: var(--tinta-suave); text-transform: uppercase; }
+
 /* ---------- Pantalla de entrada ---------- */
 .entrada {
   min-height: 100%; display: flex; align-items: center; justify-content: center;
-  background: linear-gradient(160deg, var(--pino) 0%, #14504f 100%); padding: 1rem;
+  background: linear-gradient(160deg, var(--lateral-fondo) 0%, var(--primario) 130%); padding: 1rem;
 }
 .entrada .caja {
   background: var(--papel-alzado); border-radius: 14px; padding: 2rem;
-  width: min(420px, 94vw); box-shadow: 0 8px 40px rgba(0,0,0,0.25);
+  width: min(440px, 94vw); box-shadow: 0 8px 40px rgba(0,0,0,0.25);
 }
 .entrada .lema { color: var(--tinta-suave); font-size: 0.88rem; margin-bottom: 1.25rem; }
 .usuario-demo {
@@ -148,8 +311,8 @@ table.lista td { padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--linea);
   margin-bottom: 0.5rem; padding: 0.7rem 0.8rem;
 }
 .usuario-demo .avatar {
-  width: 38px; height: 38px; border-radius: 50%; background: var(--pino-claro);
-  color: var(--pino); display: flex; align-items: center; justify-content: center; font-weight: 700;
+  width: 38px; height: 38px; border-radius: 50%; background: var(--primario-claro);
+  color: var(--primario); display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {

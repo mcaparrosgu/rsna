@@ -34,8 +34,9 @@ export function crearPanelDerivaciones(ctx: ContextoExtension) {
   return function PanelDerivaciones() {
     useCambiosRepositorio(ctx.repo);
     const pacientes = ctx.repo.buscar<Patient>("Patient");
-    const borradores = ctx.repo.buscar<ServiceRequest>("ServiceRequest", (s) => s.status === "draft");
-    const enLista = ctx.repo.buscar<ServiceRequest>("ServiceRequest", (s) => s.status === "active");
+    const esDerivacion = (s: ServiceRequest) => !s.category?.some((c) => c.text === "peticion-prueba");
+    const borradores = ctx.repo.buscar<ServiceRequest>("ServiceRequest", (s) => esDerivacion(s) && s.status === "draft");
+    const enLista = ctx.repo.buscar<ServiceRequest>("ServiceRequest", (s) => esDerivacion(s) && s.status === "active");
 
     return (
       <>
@@ -73,6 +74,7 @@ function FormularioDerivacion({ ctx, pacientes }: { ctx: ContextoExtension; paci
       id: nuevoId("der"),
       status: "draft",
       intent: "proposal",
+      category: [{ text: "derivacion" }],
       code: { text: especialidad.trim() },
       subject: refDe("Patient", paciente.id, nombreDe(paciente)),
       requester: refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre),
@@ -191,7 +193,7 @@ function TarjetaBorrador({ ctx, sr }: { ctx: ContextoExtension; sr: ServiceReque
         <select style={{ width: "auto" }} value={prioridadFinal} onChange={(e) => setPrioridadElegida(e.target.value as ServiceRequest["priority"])}>
           {Object.entries(ETIQUETA_PRIORIDAD).map(([v, e]) => <option key={v} value={v}>{e}</option>)}
         </select>
-        <button className="primario" onClick={firmar}>✓ Firmar volante y entrar en lista</button>
+        <button className="primario" onClick={firmar}>✓ Firmar y enviar derivación</button>
         <button onClick={() => { sr.status = "revoked"; ctx.repo.guardar(sr); ctx.auditoria.registrar("U", "Borrador de derivación descartado", sr); }}>Descartar</button>
       </div>
       <p className="nota-pie">La sugerencia es explicable y rechazable; la prioridad la firma el médico (AI Act art. 14 · alto riesgo — ver supervision-normativas/).</p>

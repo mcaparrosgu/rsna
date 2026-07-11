@@ -31,7 +31,15 @@ const SCOPES_POR_ROL: Record<RolRSNA, string[]> = {
     "user/Appointment.cru", "user/Communication.cru", "user/DetectedIssue.cru",
     "user/Consent.r",
   ],
-  administracion: ["user/Patient.r", "user/Appointment.cru", "user/Task.cru"],
+  "enfermeria-hospitalaria": [
+    "user/Patient.r", "user/Condition.r", "user/Flag.r", "user/Location.r",
+    "user/Observation.cru", "user/Task.cru", "user/Encounter.cru",
+    "user/DocumentReference.cru", "user/DetectedIssue.cru", "user/Consent.r",
+  ],
+  administracion: [
+    "user/Patient.r", "user/Appointment.cru", "user/Task.cru",
+    "user/ServiceRequest.ru", "user/DocumentReference.cru", "user/Condition.r",
+  ],
   paciente: ["patient/Observation.c", "patient/Appointment.ru", "patient/Communication.r"],
 };
 
@@ -40,6 +48,15 @@ export const USUARIOS_DEMO: { practitionerId: string; nombre: string; rol: RolRS
   { practitionerId: "prof-medica", nombre: "Dra. Laia Vendrell", rol: "medico-familia", pin: "1111" },
   { practitionerId: "prof-enfermero", nombre: "Enf. Marc Soler", rol: "enfermeria", pin: "2222" },
 ];
+
+/** Etiqueta legible de cada rol para la interfaz. */
+export const ETIQUETA_ROL: Record<RolRSNA, string> = {
+  "medico-familia": "Medicina de familia",
+  enfermeria: "Enfermería (Atención Primaria)",
+  "enfermeria-hospitalaria": "Enfermería hospitalaria (planta)",
+  administracion: "Administración · tramitación",
+  paciente: "Paciente",
+};
 
 export class Autenticacion {
   private sesionActual: Sesion | null = null;

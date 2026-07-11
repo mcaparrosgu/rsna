@@ -1,15 +1,15 @@
 /**
- * EXTENSIÓN 1 · Panel "Gestión" — funciones 2 a 6 del doc. de diseño:
+ * EXTENSIÓN 1 · Panel "Gestión" — funciones 2, 4, 5 y 6 del doc. de diseño:
  *   f.2 Programación de visitas (citas propuestas por el scribe → confirmar; editables por el paciente después)
- *   f.3 Informes y trámites con confirmación de datos dudosos antes de finalizar
  *   f.4 Reenvío de peticiones a otros roles (Task trazable)
  *   f.5 Comunicación de resultados normales con verificación de identidad + consentimiento
  *   f.6 Detección de visitas evitables (sugerencia, nunca acción)
+ * (f.3 Informes y trámites vive ahora en su propia pestaña "Documentos y trámites" — mejora 2d.)
  */
 import { useState } from "react";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
-import type { Appointment, Communication, Consent, DocumentReference, Encounter, Observation, Patient, Task } from "../../nucleo/fhir/tipos";
+import type { Appointment, Communication, Consent, Encounter, Observation, Patient, Task } from "../../nucleo/fhir/tipos";
 import { EXT } from "../../nucleo/fhir/tipos";
 import { ahora, fechaCorta, fechaHora, idDeReferencia, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
 
@@ -19,7 +19,6 @@ export function crearPanelGestion(ctx: ContextoExtension) {
     return (
       <>
         <Seccion titulo="Citas propuestas (detectadas en consulta)"><Citas ctx={ctx} /></Seccion>
-        <Seccion titulo="Documentos y trámites"><Documentos ctx={ctx} /></Seccion>
         <Seccion titulo="Tareas enrutadas a otros roles"><Tareas ctx={ctx} /></Seccion>
         <Seccion titulo="Comunicación de resultados normales"><Comunicaciones ctx={ctx} /></Seccion>
         <Seccion titulo="Visitas potencialmente evitables"><VisitasEvitables ctx={ctx} /></Seccion>
@@ -67,47 +66,6 @@ function Citas({ ctx }: { ctx: ContextoExtension }) {
           <div className="fila separada">
             <span><strong>{a.description}</strong> · {a.participant[0]?.actor.display} · {fechaHora(a.start)}</span>
             <Insignia tipo="firmado">Confirmada · editable por el paciente en su app</Insignia>
-          </div>
-        </Tarjeta>
-      ))}
-    </>
-  );
-}
-
-// ---------- f.3 · Documentos con confirmación de dato dudoso ----------
-
-function Documentos({ ctx }: { ctx: ContextoExtension }) {
-  const borradores = ctx.repo.buscar<DocumentReference>("DocumentReference", (d) => d.docStatus === "preliminary");
-  const [confirmaciones, setConfirmaciones] = useState<Record<string, string>>({});
-
-  function firmar(d: DocumentReference) {
-    const dato = confirmaciones[d.id]?.trim();
-    if (!dato) return; // el diseño exige confirmar el dato dudoso ANTES de finalizar
-    d.docStatus = "final";
-    d.description = `${d.type?.text} — dato confirmado por el médico: ${dato}`;
-    ponerExt(d, EXT.DECISION_HUMANA, "editada");
-    ctx.repo.guardar(d);
-    ctx.auditoria.registrar("U", `Documento firmado tras confirmación de datos: ${d.type?.text}`, d);
-  }
-
-  if (!borradores.length) return <Tarjeta><p>Sin trámites pendientes. Los detectados en consulta (justificantes, transporte…) aparecerán aquí.</p></Tarjeta>;
-  return (
-    <>
-      {borradores.map((d) => (
-        <Tarjeta key={d.id} borradorIA>
-          <div className="fila separada">
-            <strong>{d.type?.text}</strong>
-            <Insignia tipo="ia">Borrador · requiere confirmación</Insignia>
-          </div>
-          <p>Paciente: {d.subject?.display}</p>
-          <label>Dato dudoso a confirmar antes de finalizar (fechas, destino del transporte, texto del justificante…)</label>
-          <input
-            value={confirmaciones[d.id] ?? ""}
-            onChange={(e) => setConfirmaciones({ ...confirmaciones, [d.id]: e.target.value })}
-            placeholder="Escribe el dato confirmado"
-          />
-          <div className="fila" style={{ marginTop: "0.4rem" }}>
-            <button className="primario" disabled={!confirmaciones[d.id]?.trim()} onClick={() => firmar(d)}>✓ Confirmar dato y firmar</button>
           </div>
         </Tarjeta>
       ))}

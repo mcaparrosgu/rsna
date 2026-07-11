@@ -15,6 +15,15 @@ import type { MedicationRequest, Observation } from "../fhir/tipos";
 
 export interface TarjetaCDSS {
   id: string;
+  /**
+   * Clave ESTABLE de la regla+recursos que generó la tarjeta (p. ej.
+   * "interaccion:med-2b+med-x" o "larga-duracion:med-1a"). Permite recordar
+   * la respuesta del profesional (mantener / retirar / crónico) entre
+   * consultas sin depender del id efímero de la tarjeta.
+   */
+  claveRegla: string;
+  /** Medicaciones implicadas (ids de MedicationRequest), para poder actuar sobre ellas. */
+  medicacionesImplicadas: string[];
   resumen: string; // <140 caracteres, como pide CDS Hooks
   detalle: string;
   indicator: "info" | "warning" | "critical";
@@ -139,6 +148,8 @@ export const pasarelaIA = {
       if (medA && medB) {
         tarjetas.push({
           id: idTarjeta(),
+          claveRegla: `interaccion:${[medA.id, medB.id].sort().join("+")}`,
+          medicacionesImplicadas: [medA.id, medB.id],
           resumen: `Interacción: ${medA.medicationCodeableConcept.text} + ${medB.medicationCodeableConcept.text}`,
           detalle: regla.detalle,
           indicator: regla.indicator,
@@ -152,6 +163,8 @@ export const pasarelaIA = {
       if (m.authoredOn && new Date(m.authoredOn).getTime() < dosAnos) {
         tarjetas.push({
           id: idTarjeta(),
+          claveRegla: `larga-duracion:${m.id}`,
+          medicacionesImplicadas: [m.id],
           resumen: `Tratamiento de larga duración (+2 años): ${m.medicationCodeableConcept.text}`,
           detalle: `Prescrito el ${m.authoredOn.slice(0, 10)}. Valorar en esta visita si sigue indicado (revisión de tratamientos de larga duración — transversal Ext. 1).`,
           indicator: "info",
