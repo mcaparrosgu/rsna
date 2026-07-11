@@ -48,6 +48,7 @@ export const USUARIOS_DEMO: { practitionerId: string; nombre: string; rol: RolRS
   { practitionerId: "prof-medica", nombre: "Dra. Laia Vendrell", rol: "medico-familia", pin: "1111" },
   { practitionerId: "prof-enfermero", nombre: "Enf. Marc Soler", rol: "enfermeria", pin: "2222" },
   { practitionerId: "prof-admin", nombre: "Adm. Sofía Peña", rol: "administracion", pin: "3333" },
+  { practitionerId: "prof-enfhosp", nombre: "Enf. Aina Bosch", rol: "enfermeria-hospitalaria", pin: "4444" },
 ];
 
 /** Etiqueta legible de cada rol para la interfaz. */

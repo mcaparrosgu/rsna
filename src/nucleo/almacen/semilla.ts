@@ -317,6 +317,127 @@ export function sembrar(repo: Repositorio): void {
     authoredOn: haceDias(10),
   } as any);
 
+  // ---------- PLANTA HOSPITALARIA (Ext. 4 · H-3 / B-03) ----------
+  repo.guardar<Practitioner>({ resourceType: "Practitioner", id: "prof-enfhosp", name: [{ text: "Enf. Aina Bosch" }] });
+  repo.guardar<PractitionerRole>({
+    resourceType: "PractitionerRole", id: "rol-enfhosp",
+    practitioner: { reference: "Practitioner/prof-enfhosp", display: "Enf. Aina Bosch" },
+    code: [{ text: "enfermeria-hospitalaria" }],
+  });
+  // Planta y camas (FHIR Location: 'wa' = ward, 'bd' = bed).
+  repo.guardar({ resourceType: "Location", id: "planta-3", status: "active", name: "Planta 3 · Medicina Interna", physicalType: { text: "wa" } } as any);
+  for (const cama of ["301-A", "301-B", "302-A", "303-A"]) {
+    repo.guardar({
+      resourceType: "Location", id: `cama-${cama}`, status: "active", name: `Cama ${cama}`,
+      physicalType: { text: "bd" }, partOf: { reference: "Location/planta-3" },
+    } as any);
+  }
+  // Tres pacientes ingresados (ficticios). Constantes de partida: Montserrat y
+  // Josep en banda baja, Ramon en banda media (borde ámbar en el panel).
+  function horasAtras(h: number): string { return new Date(Date.now() - h * 3600 * 1000).toISOString(); }
+  const ingresados: {
+    id: string; nombre: string; nacimiento: string; genero: "male" | "female"; cama: string;
+    problema: { code: string; texto: string }; motivo: string;
+    constantes: { fr: number; spo2: number; temp: number; tas: number; tad: number; fc: number; acvpu: string };
+  }[] = [
+    {
+      id: "pac-h1", nombre: "Josep Vila Roca", nacimiento: "1952-02-19", genero: "male", cama: "302-A",
+      problema: { code: "J44.1", texto: "EPOC con exacerbación aguda" },
+      motivo: "Ingreso por agudización de EPOC, en tratamiento broncodilatador y corticoide",
+      constantes: { fr: 18, spo2: 95, temp: 36.8, tas: 128, tad: 78, fc: 88, acvpu: "A" },
+    },
+    {
+      id: "pac-h2", nombre: "Montserrat Grau Pla", nacimiento: "1946-08-30", genero: "female", cama: "301-A",
+      problema: { code: "S72.0", texto: "Fractura de cadera intervenida (postoperatorio)" },
+      motivo: "Postoperatorio de prótesis de cadera, día +2, inicio de sedestación",
+      constantes: { fr: 16, spo2: 97, temp: 36.6, tas: 125, tad: 75, fc: 78, acvpu: "A" },
+    },
+    {
+      id: "pac-h3", nombre: "Ramon Costa Bru", nacimiento: "1958-11-05", genero: "male", cama: "303-A",
+      problema: { code: "J18.9", texto: "Neumonía adquirida en la comunidad" },
+      motivo: "Neumonía en tratamiento antibiótico iv, día +1",
+      constantes: { fr: 21, spo2: 94, temp: 38.3, tas: 108, tad: 66, fc: 96, acvpu: "A" },
+    },
+  ];
+  for (const ing of ingresados) {
+    repo.guardar<Patient>({
+      resourceType: "Patient", id: ing.id,
+      identifier: [{ system: "https://rsna.example/cip", value: ing.id.toUpperCase() }],
+      name: [{ text: ing.nombre }], birthDate: ing.nacimiento, gender: ing.genero,
+    });
+    repo.guardar<Condition>({
+      resourceType: "Condition", id: `cond-${ing.id}`, subject: { reference: `Patient/${ing.id}` },
+      clinicalStatus: { text: "active" },
+      code: { coding: [{ system: "http://hl7.org/fhir/sid/icd-10", code: ing.problema.code }], text: ing.problema.texto },
+    });
+    repo.guardar<Encounter>({
+      resourceType: "Encounter", id: `ing-${ing.id}`, status: "in-progress",
+      class: { code: "IMP", display: "Hospitalización" },
+      subject: { reference: `Patient/${ing.id}`, display: ing.nombre },
+      participant: [{ individual: { reference: "Practitioner/prof-enfhosp", display: "Enf. Aina Bosch" } }],
+      period: { start: haceDias(2) },
+      reasonCode: [{ text: ing.motivo }],
+      location: [{ location: { reference: `Location/cama-${ing.cama}`, display: `Cama ${ing.cama}` } }],
+    });
+    // Consentimiento de grabación (para el scribe de notas de enfermería).
+    repo.guardar<Consent>({
+      resourceType: "Consent", id: `cons-${ing.id}`, status: "active",
+      scope: { text: "patient-privacy" }, category: [{ text: "grabacion-consulta" }],
+      patient: { reference: `Patient/${ing.id}` }, dateTime: haceDias(2), provision: { type: "permit" },
+    });
+    // Constantes del último turno.
+    const c = ing.constantes;
+    const obsPlanta: [string, string, number, string][] = [
+      ["9279-1", "Frecuencia respiratoria", c.fr, "rpm"],
+      ["59408-5", "Saturación O₂", c.spo2, "%"],
+      ["8310-5", "Temperatura", c.temp, "°C"],
+      ["8867-4", "Frecuencia cardíaca", c.fc, "lpm"],
+    ];
+    obsPlanta.forEach(([loinc, texto, valor, unidad], i) => {
+      const o: Observation = {
+        resourceType: "Observation", id: `obs-${ing.id}-${i}`, status: "final",
+        code: { coding: [{ system: "http://loinc.org", code: loinc }], text: texto },
+        subject: { reference: `Patient/${ing.id}`, display: ing.nombre },
+        effectiveDateTime: horasAtras(4),
+        valueQuantity: { value: valor, unit: unidad },
+      };
+      ponerExt(o, EXT.CANAL, "manual");
+      repo.guardar(o);
+    });
+    const ta: Observation = {
+      resourceType: "Observation", id: `obs-${ing.id}-ta`, status: "final",
+      code: { coding: [{ system: "http://loinc.org", code: "85354-9" }], text: "Tensión arterial" },
+      subject: { reference: `Patient/${ing.id}`, display: ing.nombre },
+      effectiveDateTime: horasAtras(4),
+      component: [
+        { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }], text: "Sistólica" }, valueQuantity: { value: c.tas, unit: "mmHg" } },
+        { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }], text: "Diastólica" }, valueQuantity: { value: c.tad, unit: "mmHg" } },
+      ],
+    };
+    ponerExt(ta, EXT.CANAL, "manual");
+    repo.guardar(ta);
+    const acvpu: Observation = {
+      resourceType: "Observation", id: `obs-${ing.id}-acvpu`, status: "final",
+      code: { text: "Nivel de consciencia (ACVPU)" },
+      subject: { reference: `Patient/${ing.id}`, display: ing.nombre },
+      effectiveDateTime: horasAtras(4),
+      note: [{ text: c.acvpu, time: horasAtras(4) }],
+    };
+    ponerExt(acvpu, EXT.CANAL, "manual");
+    repo.guardar(acvpu);
+  }
+  // Un relevo pendiente dejado por el turno anterior.
+  repo.guardar<Task>({
+    resourceType: "Task", id: "rel-demo-1", status: "requested", intent: "order",
+    priority: "urgent",
+    code: { text: "relevo-turno" },
+    description: "Control de temperatura cada 4 h y avisar si >38,5 °C (antibiótico iv desde ayer)",
+    for: { reference: "Patient/pac-h3", display: "Ramon Costa Bru" },
+    requester: { display: "Turno de noche (Enf. saliente)" },
+    owner: { display: "enfermeria-hospitalaria" },
+    authoredOn: horasAtras(6),
+  });
+
   // ---------- Tareas personales del día (mejora 2h: bloques Importantes / A tener en cuenta) ----------
   const tareas: { id: string; quien: string; nombre: string; texto: string; importante: boolean; dias: number }[] = [
     { id: "tp-1", quien: "prof-medica", nombre: "Dra. Laia Vendrell", texto: "Revisar analítica de control de Carme antes de la visita", importante: true, dias: 0 },

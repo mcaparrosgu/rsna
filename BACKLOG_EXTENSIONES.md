@@ -39,7 +39,7 @@ Método del proyecto: **nada se descarta**. Todo rol del Mapa Maestro que no se 
 |---|---|---|---|---|
 | H-1 Limpieza/mantenimiento (B-01) | TASK, BUS (aviso sala libre) | N-5 (IoT quirófanos), N-3 (rutas) | Media | G-9 |
 | H-2 Admisión/citas (B-02) | CITA, COM+CONS (recordatorios), SR+PRIO (triaje NLP de volantes) | N-2, N-3 (no-show) | Media-Alta | G-3 |
-| H-3 Enfermería hospitalaria (B-03) | Scribe G-2 reutilizable, OBS-CANAL + NEWS2 **ya implementado (G-4)**, TASK (briefing de turno como DOC) | N-5 (escáner medicación), N-8 (HIS) | Media | G-2, G-4, G-6 |
+| ~~H-3 Enfermería hospitalaria (B-03)~~ | ✅ **CONSTRUIDA (Ext. 4, `extensiones/enfermeria-hospitalaria/`)**: panel de camas con NEWS2 agregado en tiempo real y alertas validadas por enfermería (B-03-2, G-4 ampliado, G-18), briefing de turno como DOC borrador→firma + relevos vía TASK (B-03-4), notas con el scribe compartido del núcleo (B-03-1 = G-2, cero duplicación). Preparadas: B-03-3 y B-03-5 (dependen de N-5) | Pendiente N-5 (escáner medicación, stocks) y N-8 (monitores del HIS para NEWS2 continuo) | — | G-2, G-4, G-18 |
 | H-4 Técnicos/Rx/Lab (B-04) | ISSUE (valores críticos con escalado vía TASK), SR+PRIO (worklist) | N-4 (imagen — MDR/CE), N-8 (LIS/RIS) | Alta | G-3, G-8 |
 | H-5 Internista (B-05) | DOC (informe de alta borrador→firma), briefing G-1 ampliado a dashboard | N-3 (**B-05-3 riesgo de ingreso — ya anclado en el manifiesto de la Ext. 2**), N-8 | Media-Alta | G-1, G-5 |
 | H-6 Especialistas (B-06) | Briefing (C-8 = mismo patrón A-06-2), CITA (predicción duración → N-3), checklist preop. como DOC | N-3 | Media | G-1, G-5 |

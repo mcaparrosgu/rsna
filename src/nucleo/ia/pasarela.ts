@@ -229,6 +229,70 @@ export const pasarelaIA = {
   },
 
   /**
+   * B-03-2 · NEWS2 AGREGADO (National Early Warning Score 2, Royal College of
+   * Physicians — el MISMO estándar abierto de G-4, ahora con la puntuación
+   * total de la escala completa para la planta hospitalaria).
+   * Escala 1 de SpO₂ y supuesto de aire ambiente (el O₂ suplementario se
+   * declara como limitación en `faltan` si no hay dato). Bandas oficiales:
+   * 0-4 baja · 5-6 (o un parámetro a 3) media · ≥7 alta.
+   */
+  calcularNEWS2(observaciones: Observation[]): {
+    total: number;
+    banda: "baja" | "media" | "alta";
+    detalle: string[];
+    faltan: string[];
+  } {
+    // La más reciente de cada métrica (las listas del repositorio ya vienen ordenadas).
+    const ultima = (codigo: string) =>
+      observaciones.find((o) => o.code.coding?.[0]?.code === codigo || o.code.text === codigo);
+
+    const detalle: string[] = [];
+    const faltan: string[] = [];
+    let total = 0;
+    let algunTres = false;
+
+    const puntuar = (nombre: string, valor: number | undefined, bandas: [number, (v: number) => boolean][]) => {
+      if (valor === undefined) { faltan.push(nombre); return; }
+      for (const [puntos, cumple] of bandas) {
+        if (cumple(valor)) {
+          total += puntos;
+          if (puntos === 3) algunTres = true;
+          detalle.push(`${nombre} ${valor} → ${puntos} pt`);
+          return;
+        }
+      }
+    };
+
+    puntuar("Frecuencia respiratoria", ultima("9279-1")?.valueQuantity?.value, [
+      [3, (v) => v <= 8 || v >= 25], [2, (v) => v >= 21], [1, (v) => v <= 11], [0, () => true],
+    ]);
+    puntuar("SpO₂", ultima("59408-5")?.valueQuantity?.value, [
+      [3, (v) => v <= 91], [2, (v) => v <= 93], [1, (v) => v <= 95], [0, () => true],
+    ]);
+    puntuar("Temperatura", ultima("8310-5")?.valueQuantity?.value, [
+      [3, (v) => v <= 35], [2, (v) => v >= 39.1], [1, (v) => v <= 36 || v >= 38.1], [0, () => true],
+    ]);
+    const ta = ultima("85354-9") ?? observaciones.find((o) => o.component?.some((c) => c.code.coding?.[0]?.code === "8480-6"));
+    puntuar("TA sistólica", ta?.component?.find((c) => c.code.coding?.[0]?.code === "8480-6")?.valueQuantity?.value, [
+      [3, (v) => v <= 90 || v >= 220], [2, (v) => v <= 100], [1, (v) => v <= 110], [0, () => true],
+    ]);
+    puntuar("Frecuencia cardíaca", ultima("8867-4")?.valueQuantity?.value, [
+      [3, (v) => v <= 40 || v >= 131], [2, (v) => v >= 111], [1, (v) => v <= 50 || v >= 91], [0, () => true],
+    ]);
+    // Nivel de consciencia (ACVPU): A = 0; C/V/P/U = 3.
+    const acvpu = ultima("Nivel de consciencia (ACVPU)")?.note?.[0]?.text?.trim().toUpperCase();
+    if (!acvpu) faltan.push("Nivel de consciencia (ACVPU)");
+    else if (acvpu !== "A") { total += 3; algunTres = true; detalle.push(`ACVPU ${acvpu} → 3 pt`); }
+    else detalle.push("ACVPU A → 0 pt");
+    if (!observaciones.some((o) => /ox[ií]geno suplementario/i.test(o.code.text ?? ""))) {
+      faltan.push("O₂ suplementario (se asume aire ambiente)");
+    }
+
+    const banda = total >= 7 ? "alta" : total >= 5 || algunTres ? "media" : "baja";
+    return { total, banda, detalle, faltan };
+  },
+
+  /**
    * Sugiere prioridad de derivación P1–P4 (mapeada a ServiceRequest.priority).
    * Escala inspirada en las categorías del NHS e-Referral Service (GAPS G-3).
    * Devuelve también el "porqué" (explicabilidad exigible, AI Act art. 13).
