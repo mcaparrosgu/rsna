@@ -11,7 +11,7 @@ Método del proyecto: **nada se descarta**. Todo rol del Mapa Maestro que no se 
 - **N-3 ML predictivo real** detrás de la pasarela `IA` (hoy determinista — GAPS G-3/G-4).
 - **N-4 Imagen médica** (DICOM/visor; FHIR `ImagingStudy`).
 - **N-5 IoT/dispositivos** (sensores de sala, RFID, IoMT de constantes).
-- **N-6 Terminología completa** (CIE-10-ES, SNOMED CT, LOINC — hoy tabla demo, GAPS G-11).
+- **N-6 Terminología completa** — ✅ **PARCIALMENTE CONSTRUIDA**: servicio de terminología del núcleo (`nucleo/terminologia/`) con el catálogo CIE-10 completo en español (39.877 códigos, fuente abierta MIT; G-11 cerrado). Pendiente: depositar los ficheros oficiales de **CIE-10-ES** (eCIEmaps) en el cargador agnóstico (D-28), y SNOMED CT / LOINC completos.
 - **N-7 Accesibilidad estructural** (perfil persistente + salidas en lectura fácil/LSE/lector de pantalla; `FLAG` ya da la mitad).
 - **N-8 Integración legacy** (pasarela HL7/FHIR contra eCAP/OMI-AP/HIS — el "80% del reto" según § NORMATIVA).
 

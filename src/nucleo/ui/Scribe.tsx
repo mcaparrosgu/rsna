@@ -22,6 +22,7 @@ import type { Consent, DocumentReference, Patient } from "../fhir/tipos";
 import { EXT } from "../fhir/tipos";
 import { ahora, fechaCorta, fechaHora, nombreDe, nuevoId, ponerExt, refDe } from "../fhir/utilidades";
 import type { DeteccionAccion, NotaEstructurada } from "../ia/pasarela";
+import { buscarCIE10, cargarCIE10, fuenteTerminologia, terminologiaPreparada, type EntradaCIE } from "../terminologia/cie10";
 
 // ---- Reconocimiento de voz del navegador (Web Speech API, estándar W3C — GAPS G-2) ----
 type Reconocedor = { start: () => void; stop: () => void; onerror?: (e: any) => void } | null;
@@ -68,6 +69,11 @@ export function Scribe({ ctx, paciente, opciones }: { ctx: ContextoExtension; pa
     (c) => c.patient.reference === `Patient/${paciente.id}` && c.status === "active" &&
       c.category.some((cat) => cat.text === "grabacion-consulta") && c.provision?.type === "permit"
   )[0];
+
+  // N-6: precarga perezosa del catálogo CIE-10 (una vez por sesión, chunk cacheado por la PWA).
+  useEffect(() => {
+    void cargarCIE10();
+  }, []);
 
   const soportaVoz = useMemo(
     () => Boolean((window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition),
@@ -117,9 +123,9 @@ export function Scribe({ ctx, paciente, opciones }: { ctx: ContextoExtension; pa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paciente.id, autoActivo, soportaVoz, Boolean(consentimiento)]);
 
-  function generarBorrador() {
+  async function generarBorrador() {
     detener(); // la visita termina al pasar a redacción
-    const n = ctx.ia.estructurarNota(transcripcion);
+    const n = await ctx.ia.estructurarNota(transcripcion); // 1ª vez: descarga el catálogo CIE-10 (N-6)
     setNota(n);
     setEditada(false);
     setConfirmandoDescarte(false);
@@ -140,6 +146,7 @@ export function Scribe({ ctx, paciente, opciones }: { ctx: ContextoExtension; pa
       date: ahora(),
       author: [refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre)],
       description: nota.codigosCIESugeridos.map((c) => `${c.display} (${c.code})`).join("; "),
+      // los códigos ya reflejan la curación del profesional (añadir/quitar cuenta como edición)
       content: [{ attachment: { contentType: "text/plain", data: btoa(unescape(encodeURIComponent(texto))), title: "nota-soap.txt" } }],
     };
     ponerExt(doc, EXT.ORIGEN, "ia");
@@ -232,6 +239,15 @@ export function Scribe({ ctx, paciente, opciones }: { ctx: ContextoExtension; pa
               />
             </div>
           ))}
+
+          <CuradorCodigos
+            nota={nota}
+            alCambiar={(codigos) => {
+              setNota({ ...nota, codigosCIESugeridos: codigos });
+              setEditada(true); // añadir/quitar códigos es una decisión del profesional
+            }}
+          />
+
           {nota.accionesDetectadas.length > 0 && opciones.alProponerAccion && (
             <>
               <label style={{ marginTop: "0.5rem" }}>Acciones detectadas en la conversación (se crearán como propuestas al firmar)</label>
@@ -266,6 +282,70 @@ export function Scribe({ ctx, paciente, opciones }: { ctx: ContextoExtension; pa
 
       <HistorialNotas ctx={ctx} paciente={paciente} tipoNota={opciones.tipoNota} />
     </>
+  );
+}
+
+/**
+ * Curador de códigos diagnósticos (N-6 · G-11): los códigos sugeridos por la
+ * terminología se muestran como fichas ELIMINABLES con su "porqué" (las
+ * palabras de la transcripción que los dispararon — AI Act art. 13), y el
+ * profesional puede AÑADIR cualquier código buscando en el catálogo completo.
+ * Toda alta/baja cuenta como edición del borrador (se registra en la firma).
+ */
+function CuradorCodigos({ nota, alCambiar }: { nota: NotaEstructurada; alCambiar: (c: NotaEstructurada["codigosCIESugeridos"]) => void }) {
+  const [busqueda, setBusqueda] = useState("");
+  const [resultados, setResultados] = useState<EntradaCIE[]>([]);
+
+  function buscar(texto: string) {
+    setBusqueda(texto);
+    setResultados(texto.trim().length >= 3 && terminologiaPreparada() ? buscarCIE10(texto, 6) : []);
+  }
+
+  function quitar(code: string) {
+    alCambiar(nota.codigosCIESugeridos.filter((c) => c.code !== code));
+  }
+
+  function anadir(e: EntradaCIE) {
+    if (nota.codigosCIESugeridos.some((c) => c.code === e.code)) return;
+    alCambiar([...nota.codigosCIESugeridos, { ...e, porque: ["añadido por el profesional"] }]);
+    setBusqueda("");
+    setResultados([]);
+  }
+
+  return (
+    <div>
+      <label style={{ marginTop: "0.4rem" }}>Códigos diagnósticos (CIE-10) — sugeridos a revisar, quita o añade antes de firmar</label>
+      {nota.codigosCIESugeridos.length === 0 && <p><small>Sin códigos sugeridos: añade el que corresponda con el buscador.</small></p>}
+      {nota.codigosCIESugeridos.map((c) => (
+        <p key={c.code} style={{ margin: "0.15rem 0" }}>
+          <Insignia tipo="ia">{c.code}</Insignia> {c.display}{" "}
+          <small>· porqué: {c.porque.join(", ")}</small>{" "}
+          <button style={{ fontSize: "0.72rem", padding: "0.05rem 0.45rem" }} onClick={() => quitar(c.code)} aria-label={`Quitar ${c.code}`}>✕ quitar</button>
+        </p>
+      ))}
+      <input
+        value={busqueda}
+        onChange={(e) => buscar(e.target.value)}
+        placeholder="Buscar en el catálogo para añadir (p. ej. «fractura cadera», «diabetes mellitus», «I10»)…"
+      />
+      {resultados.length > 0 && (
+        <div style={{ border: "1px solid var(--linea)", borderRadius: 8, marginTop: 4, background: "var(--papel-alzado)" }}>
+          {resultados.map((r) => (
+            <button
+              key={r.code}
+              style={{ display: "block", width: "100%", textAlign: "left", border: "none", borderBottom: "1px solid var(--linea)", borderRadius: 0 }}
+              onClick={() => anadir(r)}
+            >
+              <strong>{r.code}</strong> · {r.display} <small className="suave">{r.capitulo.split("  ")[0]}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="nota-pie" style={{ marginTop: "0.35rem" }}>
+        Catálogo: {terminologiaPreparada() ? fuenteTerminologia() : "cargando catálogo CIE-10…"}. La codificación
+        definitiva es responsabilidad del profesional (Ley 41/2002); quitar o añadir queda registrado como edición.
+      </p>
+    </div>
   );
 }
 

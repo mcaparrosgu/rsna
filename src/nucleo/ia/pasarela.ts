@@ -10,6 +10,7 @@
  * La tarjeta NUNCA ejecuta nada: la ejecuta el profesional si la acepta.
  */
 import type { MedicationRequest, Observation } from "../fhir/tipos";
+import { cargarCIE10, sugerirDesdeTexto, type SugerenciaCIE } from "../terminologia/cie10";
 
 // ---------- Tarjetas (CDS Hooks) ----------
 
@@ -37,7 +38,7 @@ export interface NotaEstructurada {
   objetivo: string;
   valoracion: string;
   plan: string;
-  codigosCIESugeridos: { code: string; display: string }[];
+  codigosCIESugeridos: SugerenciaCIE[];
   accionesDetectadas: DeteccionAccion[];
 }
 
@@ -52,15 +53,6 @@ export interface DeteccionAccion {
 // Estructura de nota: SOAP (Subjetivo/Objetivo/Valoración/Plan), el formato
 // clásico abierto de nota clínica; el mapeo de encabezados sigue la idea de
 // las plantillas/arquetipos de openEHR (ver GAPS.md G-1).
-const PATRONES_CIE: { re: RegExp; code: string; display: string }[] = [
-  { re: /lumbalgia|dolor lumbar|lumbago/i, code: "M54.5", display: "Lumbalgia" },
-  { re: /diabetes|glucemia|hba1c/i, code: "E11.9", display: "Diabetes mellitus tipo 2" },
-  { re: /tensi[oó]n alta|hipertensi[oó]n/i, code: "I10", display: "Hipertensión esencial" },
-  { re: /insuficiencia card[ií]aca|disnea.*edema|edema.*disnea/i, code: "I50.9", display: "Insuficiencia cardíaca" },
-  { re: /epoc|bronquitis cr[oó]nica/i, code: "J44.9", display: "EPOC" },
-  { re: /ansiedad/i, code: "F41.9", display: "Trastorno de ansiedad" },
-  { re: /cefalea|dolor de cabeza|migraña/i, code: "R51", display: "Cefalea" },
-];
 
 const PATRONES_ACCION: { re: RegExp; tipo: DeteccionAccion["tipo"]; detalle: (m: RegExpMatchArray) => string }[] = [
   { re: /deriv(?:o|ar|amos|aci[oó]n)\s+(?:a|al)\s+([a-záéíóúñ\s]{3,30})/i, tipo: "derivacion", detalle: (m) => `Derivación a ${m[1].trim()}` },
@@ -105,9 +97,17 @@ export const pasarelaIA = {
    * Estructura una transcripción de consulta en nota SOAP + acciones detectadas.
    * (Motor de plantillas/patrones; sustituible por LLM on-premise en la pasarela.)
    */
-  estructurarNota(transcripcion: string): NotaEstructurada {
+  /**
+   * A-06-1 / B-03-1 · Estructura la transcripción en nota SOAP. Los códigos
+   * diagnósticos salen del servicio de TERMINOLOGÍA del núcleo (N-6, catálogo
+   * CIE-10 completo en español — G-11 cerrado), no de una tabla de demo:
+   * sugerencias deterministas y explicables (cada código lleva las palabras
+   * que lo dispararon), SIEMPRE a revisar por el profesional antes de firmar.
+   */
+  async estructurarNota(transcripcion: string): Promise<NotaEstructurada> {
     const t = transcripcion.trim();
-    const codigos = PATRONES_CIE.filter((p) => p.re.test(t)).map(({ code, display }) => ({ code, display }));
+    await cargarCIE10(); // perezoso: solo descarga el catálogo la primera vez
+    const codigos = sugerirDesdeTexto(t, 4);
 
     const acciones: DeteccionAccion[] = [];
     for (const p of PATRONES_ACCION) {
