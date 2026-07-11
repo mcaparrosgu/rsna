@@ -208,6 +208,14 @@ export function sembrar(repo: Repositorio): void {
     note: [{ text: "Todos los parámetros dentro de rango de referencia.", time: haceDias(1) }],
   });
 
+  // ---------- Administración (Ext. 3 · tramitación de derivaciones) ----------
+  repo.guardar<Practitioner>({ resourceType: "Practitioner", id: "prof-admin", name: [{ text: "Adm. Sofía Peña" }] });
+  repo.guardar<PractitionerRole>({
+    resourceType: "PractitionerRole", id: "rol-admin",
+    practitioner: { reference: "Practitioner/prof-admin", display: "Adm. Sofía Peña" },
+    code: [{ text: "administracion" }],
+  });
+
   // ---------- Profesionales de otros roles (mejora 2g: colores del historial) ----------
   const otros: { id: string; nombre: string; rol: string }[] = [
     { id: "prof-tsocial", nombre: "TS Rosa Camps", rol: "trabajo-social" },
@@ -283,6 +291,31 @@ export function sembrar(repo: Repositorio): void {
       ],
     });
   }
+
+  // ---------- Una derivación ya firmada, en tramitación (Ext. 3 · demo del ciclo AP-13) ----------
+  repo.guardar({
+    resourceType: "ServiceRequest", id: "der-demo-1", status: "active", intent: "order",
+    priority: "asap",
+    category: [{ text: "derivacion" }],
+    code: { text: "Cardiología" },
+    subject: { reference: "Patient/pac-2", display: "Antoni Pujol Serra" },
+    requester: { reference: "Practitioner/prof-medica", display: "Dra. Laia Vendrell" },
+    reasonCode: [{ text: "ICC con ganancia ponderal reciente pese a tratamiento; valorar optimización" }],
+    authoredOn: haceDias(10),
+    note: [{ text: "Firmada como P2 · Preferente.", time: haceDias(10) }],
+  } as any);
+  repo.guardar({
+    resourceType: "Task", id: "seg-demo-1", status: "in-progress", intent: "order",
+    priority: "asap",
+    code: { text: "seguimiento-derivacion" },
+    businessStatus: { text: "enviada al hospital" },
+    description: "Seguimiento de la derivación de Antoni Pujol Serra a Cardiología",
+    for: { reference: "Patient/pac-2", display: "Antoni Pujol Serra" },
+    requester: { reference: "Practitioner/prof-medica", display: "Dra. Laia Vendrell" },
+    owner: { display: "administracion" },
+    focus: { reference: "ServiceRequest/der-demo-1" },
+    authoredOn: haceDias(10),
+  } as any);
 
   // ---------- Tareas personales del día (mejora 2h: bloques Importantes / A tener en cuenta) ----------
   const tareas: { id: string; quien: string; nombre: string; texto: string; importante: boolean; dias: number }[] = [

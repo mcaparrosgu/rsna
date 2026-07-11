@@ -14,7 +14,7 @@ export function crearPanelTareasEnfermeria(ctx: ContextoExtension) {
     useCambiosRepositorio(ctx.repo);
     const tareas = ctx.repo.buscar<Task>(
       "Task",
-      (t) => t.owner?.display === "enfermeria" && t.code?.text !== "alerta-rpm"
+      (t) => t.owner?.display === "enfermeria" && t.code?.text !== "alerta-rpm" && t.code?.text !== "tarea-personal"
     );
 
     function completar(t: Task) {

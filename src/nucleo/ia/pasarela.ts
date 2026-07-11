@@ -255,4 +255,55 @@ export const pasarelaIA = {
     if (puntos >= 1) return { priority: "urgent", etiqueta: "P3 · Prioritaria", porque };
     return { priority: "routine", etiqueta: "P4 · Ordinaria", porque };
   },
+
+  /**
+   * AP-13 (A-13-1) · Redacta el VOLANTE ENRIQUECIDO de una derivación a partir
+   * de la HC: motivo + problemas activos + medicación + últimos datos + pruebas
+   * ya pedidas. Ataca el nudo D-2 del mapa ("volante de 1-2 palabras": el
+   * especialista recibe al paciente sin contexto → duplicidades). Es un motor
+   * de plantilla determinista tras la pasarela; sustituible por LLM on-premise.
+   */
+  redactarVolante(datos: {
+    paciente: string;
+    edad?: number;
+    especialidad: string;
+    motivo: string;
+    prioridadEtiqueta: string;
+    problemasActivos: string[];
+    medicacionActiva: string[];
+    ultimosDatos: string[];
+    pruebasPedidas: string[];
+  }): string {
+    return [
+      `VOLANTE DE DERIVACIÓN → ${datos.especialidad.toUpperCase()}`,
+      ``,
+      `Paciente: ${datos.paciente}${datos.edad !== undefined ? ` · ${datos.edad} años` : ""}`,
+      `Prioridad firmada: ${datos.prioridadEtiqueta}`,
+      ``,
+      `Motivo de la derivación: ${datos.motivo || "(sin motivo registrado — REVISAR)"}`,
+      `Problemas activos: ${datos.problemasActivos.join("; ") || "ninguno registrado"}.`,
+      `Medicación activa: ${datos.medicacionActiva.join("; ") || "sin medicación activa"}.`,
+      `Últimos datos relevantes: ${datos.ultimosDatos.join("; ") || "sin datos recientes"}.`,
+      `Pruebas ya solicitadas/realizadas: ${datos.pruebasPedidas.join("; ") || "ninguna registrada"} (evitar duplicidades).`,
+    ].join("\n");
+  },
+
+  /**
+   * AP-13 (A-13-2/A-13-3 parcial) · Revisión de CALIDAD del volante antes de
+   * tramitarlo: comprobaciones deterministas y explicables. Si falla alguna
+   * obligatoria, la tramitación puede devolverlo al médico — la decisión es
+   * humana, la IA solo señala.
+   */
+  revisarCalidadVolante(v: { motivo?: string; especialidad?: string; prioridad?: string; tieneVolanteEnriquecido: boolean }): {
+    apta: boolean;
+    comprobaciones: { texto: string; ok: boolean; obligatoria: boolean }[];
+  } {
+    const comprobaciones = [
+      { texto: "Especialidad de destino indicada", ok: Boolean(v.especialidad?.trim()), obligatoria: true },
+      { texto: "Motivo clínico presente y descriptivo (≥15 caracteres)", ok: (v.motivo?.trim().length ?? 0) >= 15, obligatoria: true },
+      { texto: "Prioridad firmada por el médico", ok: Boolean(v.prioridad), obligatoria: true },
+      { texto: "Volante enriquecido con contexto de la HC adjunto", ok: v.tieneVolanteEnriquecido, obligatoria: false },
+    ];
+    return { apta: comprobaciones.every((c) => c.ok || !c.obligatoria), comprobaciones };
+  },
 };

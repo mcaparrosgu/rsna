@@ -47,6 +47,7 @@ const SCOPES_POR_ROL: Record<RolRSNA, string[]> = {
 export const USUARIOS_DEMO: { practitionerId: string; nombre: string; rol: RolRSNA; pin: string }[] = [
   { practitionerId: "prof-medica", nombre: "Dra. Laia Vendrell", rol: "medico-familia", pin: "1111" },
   { practitionerId: "prof-enfermero", nombre: "Enf. Marc Soler", rol: "enfermeria", pin: "2222" },
+  { practitionerId: "prof-admin", nombre: "Adm. Sofía Peña", rol: "administracion", pin: "3333" },
 ];
 
 /** Etiqueta legible de cada rol para la interfaz. */

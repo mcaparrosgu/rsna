@@ -76,7 +76,7 @@ function Citas({ ctx }: { ctx: ContextoExtension }) {
 // ---------- f.4 · Tareas enrutadas ----------
 
 function Tareas({ ctx }: { ctx: ContextoExtension }) {
-  const tareas = ctx.repo.buscar<Task>("Task", (t) => t.code?.text !== "alerta-rpm");
+  const tareas = ctx.repo.buscar<Task>("Task", (t) => t.code?.text !== "alerta-rpm" && t.code?.text !== "seguimiento-derivacion" && t.code?.text !== "tarea-personal");
   if (!tareas.length) return <Tarjeta><p>Sin tareas enrutadas.</p></Tarjeta>;
   return (
     <Tarjeta>

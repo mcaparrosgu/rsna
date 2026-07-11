@@ -31,7 +31,7 @@ Método del proyecto: **nada se descarta**. Todo rol del Mapa Maestro que no se 
 | AP-10 Trabajo social (A-10-1..4) | TASK, DOC (borradores de trámites), ISSUE (cribado) | N-3 (predicción riesgo social — alto riesgo AI Act), interop. servicios sociales (N-8) | Alta | G-5, G-8 |
 | AP-11 Psicología/REBEC (A-11-1..4) | SR+PRIO (lista REBEC con riesgo), cuestionarios PHQ-9/GAD-7 como OBS | N-1 (chatbot entre sesiones — máxima cautela normativa), N-3 | Alta | G-3, G-4 |
 | AP-12 Farmacéutico AP (A-12-1..4) | CDSS G-6 ampliado, DOC (conciliación al alta), AUD (auditoría de prescripción) | N-6 (base de interacciones completa), N-5 (pillbox) | Media | G-6 |
-| AP-13 Proceso de derivación (A-13-1..4) | **En gran parte ya construido** por la Ext. 1 (SR+PRIO, volante, trazabilidad) | N-8 (extracción de informes del hospital) | Baja-Media | G-3 |
+| ~~AP-13 Proceso de derivación (A-13-1..4)~~ | ✅ **CONSTRUIDA (Ext. 3, `extensiones/derivaciones-ap/`)**: volante enriquecido al firmar (A-13-1), fases de tramitación con revisión de calidad y devolución al médico (A-13-2, GAPS G-17), retorno del informe con aviso al médico (A-13-4). A-13-3 (triaje NLP) parcial: cola por prioridad reutilizando G-3; el NLP real depende de N-3 | Pendiente solo N-8 (la recepción del informe es manual — DECISIONES D-23) | — | G-3, G-17 |
 
 ## PARTE II · Hospital por rol
 
@@ -102,6 +102,6 @@ Se implementa como **capacidad N-7 del núcleo**: perfil de accesibilidad persis
 
 ## Lectura estratégica del backlog
 
-1. **Lo más barato ahora** es lo que reutiliza piezas ya construidas: AP-13 (casi hecho), C-8 y C-9 (generalizaciones directas), H-3 (NEWS2 ya implementado), C-7/B-05-3/E-02-1 (ya anclados en manifiestos).
+1. **Lo más barato ahora** es lo que reutiliza piezas ya construidas: ~~AP-13~~ (✅ construida como Ext. 3), C-8 y C-9 (generalizaciones directas), ~~H-3~~ (✅ construida como Ext. 4), C-7/B-05-3/E-02-1 (ya anclados en manifiestos).
 2. **Los tres desbloqueadores** que más extensiones liberan son N-1 (identidad/rol paciente — toda la PARTE V y media PARTE VII), N-8 (integración legacy — todo el hospital) y N-3 (ML real — los predictores). Son inversiones de núcleo, no de extensión.
 3. **Lo más caro/regulado** (N-4 imagen con marcado CE, UCI en tiempo real, salud mental predictiva) queda conscientemente al final, como ya apuntaba la § NORMATIVA del mapa.

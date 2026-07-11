@@ -9,7 +9,7 @@
 import { useState } from "react";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
-import type { Condition, Patient, ServiceRequest } from "../../nucleo/fhir/tipos";
+import type { Condition, DocumentReference, MedicationRequest, Observation, Patient, ServiceRequest, Task } from "../../nucleo/fhir/tipos";
 import { EXT } from "../../nucleo/fhir/tipos";
 import { ahora, edad, fechaCorta, idDeReferencia, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
 
@@ -157,10 +157,67 @@ function TarjetaBorrador({ ctx, sr }: { ctx: ContextoExtension; sr: ServiceReque
       ...(sr.note ?? []),
       { text: `Prioridad sugerida: ${ETIQUETA_PRIORIDAD[sugerencia.priority]} (${sugerencia.porque.join("; ")}). Firmada como ${ETIQUETA_PRIORIDAD[prioridadFinal!]}.`, time: ahora() },
     ];
+
+    // AP-13 (A-13-1) · Volante ENRIQUECIDO generado desde la HC (nudo D-2 del
+    // mapa: el especialista recibe contexto, no "1-2 palabras").
+    if (paciente) {
+      const pid = `Patient/${paciente.id}`;
+      const medicaciones = ctx.repo.buscar<MedicationRequest>("MedicationRequest", (m) => m.subject.reference === pid && m.status === "active");
+      const observaciones = ctx.repo.buscar<Observation>("Observation", (o) => o.subject.reference === pid && Boolean(o.valueQuantity)).slice(0, 3);
+      const pruebas = ctx.repo.buscar<ServiceRequest>("ServiceRequest", (s) => s.subject.reference === pid && Boolean(s.category?.some((c) => c.text === "peticion-prueba")));
+      const texto = ctx.ia.redactarVolante({
+        paciente: nombreDe(paciente),
+        edad: edad(paciente.birthDate),
+        especialidad: sr.code?.text ?? "",
+        motivo: sr.reasonCode?.[0]?.text ?? "",
+        prioridadEtiqueta: ETIQUETA_PRIORIDAD[prioridadFinal!],
+        problemasActivos: condiciones.map((c) => c.code.text ?? ""),
+        medicacionActiva: medicaciones.map((m) => m.medicationCodeableConcept.text ?? ""),
+        ultimosDatos: observaciones.map((o) => `${o.code.text} ${o.valueQuantity?.value} ${o.valueQuantity?.unit} (${fechaCorta(o.effectiveDateTime)})`),
+        pruebasPedidas: pruebas.map((p) => p.code?.text ?? ""),
+      });
+      const volante: DocumentReference = {
+        resourceType: "DocumentReference",
+        id: nuevoId("vol"),
+        status: "current",
+        docStatus: "final", // se firma junto con la derivación
+        type: { text: "Volante de derivación" },
+        subject: refDe("Patient", paciente.id, nombreDe(paciente)),
+        date: ahora(),
+        author: [refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre)],
+        description: `Volante enriquecido → ${sr.code?.text}`,
+        content: [{ attachment: { contentType: "text/plain", data: btoa(unescape(encodeURIComponent(texto))), title: "volante.txt" } }],
+      };
+      ponerExt(volante, EXT.ORIGEN, "ia");
+      ponerExt(volante, EXT.DECISION_HUMANA, "aceptada");
+      ctx.repo.guardar(volante);
+      sr.supportingInfo = [...(sr.supportingInfo ?? []), refDe("DocumentReference", volante.id, "Volante enriquecido")];
+    }
+
     ctx.repo.guardar(sr);
+
+    // AP-13 (A-13-2) · Hilo de SEGUIMIENTO de la derivación (Task con
+    // businessStatus): deja de ser "lanzar y olvidar" (nudo D-1 del mapa).
+    const seguimiento: Task = {
+      resourceType: "Task",
+      id: nuevoId("seg"),
+      status: "in-progress",
+      intent: "order",
+      priority: sr.priority,
+      code: { text: "seguimiento-derivacion" },
+      businessStatus: { text: "enviada al hospital" },
+      description: `Seguimiento de la derivación de ${sr.subject.display} a ${sr.code?.text}`,
+      for: sr.subject,
+      requester: refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre),
+      owner: { display: "administracion" },
+      focus: refDe("ServiceRequest", sr.id),
+      authoredOn: ahora(),
+    };
+    ctx.repo.guardar(seguimiento);
+
     ctx.auditoria.registrar(
       "U",
-      `Derivación firmada a ${sr.code?.text} con prioridad ${ETIQUETA_PRIORIDAD[prioridadFinal!]} (sugerencia IA ${prioridadFinal === sugerencia.priority ? "aceptada" : "modificada"})`,
+      `Derivación firmada a ${sr.code?.text} con prioridad ${ETIQUETA_PRIORIDAD[prioridadFinal!]} (sugerencia IA ${prioridadFinal === sugerencia.priority ? "aceptada" : "modificada"}); volante enriquecido adjunto y seguimiento abierto`,
       sr,
       "priorizacion-derivacion"
     );
@@ -204,6 +261,11 @@ function TarjetaBorrador({ ctx, sr }: { ctx: ContextoExtension; sr: ServiceReque
 // ---------- En lista: estado + tiempo estimado + re-priorización autorizada ----------
 
 function TarjetaEnLista({ ctx, sr }: { ctx: ContextoExtension; sr: ServiceRequest }) {
+  // AP-13 · Fase de tramitación visible para el médico (fin del "lanzar y olvidar").
+  const seguimiento = ctx.repo.buscar<Task>(
+    "Task",
+    (t) => t.code?.text === "seguimiento-derivacion" && t.focus?.reference === `ServiceRequest/${sr.id}`
+  )[0];
   const [repriorizando, setRepriorizando] = useState(false);
   const [nuevaPrioridad, setNuevaPrioridad] = useState(sr.priority ?? "routine");
   const [motivoCambio, setMotivoCambio] = useState("");
@@ -225,7 +287,8 @@ function TarjetaEnLista({ ctx, sr }: { ctx: ContextoExtension; sr: ServiceReques
         <h3>{sr.subject.display} → {sr.code?.text}</h3>
         <span>
           <Insignia tipo="firmado">Firmada · en lista</Insignia>{" "}
-          <Insignia tipo="neutra">{ETIQUETA_PRIORIDAD[sr.priority ?? "routine"]}</Insignia>
+          <Insignia tipo="neutra">{ETIQUETA_PRIORIDAD[sr.priority ?? "routine"]}</Insignia>{" "}
+          {seguimiento?.businessStatus?.text && <Insignia tipo="aviso">Fase: {seguimiento.businessStatus.text}</Insignia>}
         </span>
       </div>
       <p>
