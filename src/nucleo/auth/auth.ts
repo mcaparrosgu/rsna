@@ -36,6 +36,12 @@ const SCOPES_POR_ROL: Record<RolRSNA, string[]> = {
     "user/Observation.cru", "user/Task.cru", "user/Encounter.cru",
     "user/DocumentReference.cru", "user/DetectedIssue.cru", "user/Consent.r",
   ],
+  "medicina-interna": [
+    "user/Patient.r", "user/Condition.r", "user/Flag.r", "user/Location.r",
+    "user/Observation.r", "user/Encounter.cru", "user/DocumentReference.cru",
+    "user/MedicationRequest.cru", "user/Task.cru", "user/DetectedIssue.r",
+    "user/Consent.r",
+  ],
   administracion: [
     "user/Patient.r", "user/Appointment.cru", "user/Task.cru",
     "user/ServiceRequest.ru", "user/DocumentReference.cru", "user/Condition.r",
@@ -49,6 +55,7 @@ export const USUARIOS_DEMO: { practitionerId: string; nombre: string; rol: RolRS
   { practitionerId: "prof-enfermero", nombre: "Enf. Marc Soler", rol: "enfermeria", pin: "2222" },
   { practitionerId: "prof-admin", nombre: "Adm. Sofía Peña", rol: "administracion", pin: "3333" },
   { practitionerId: "prof-enfhosp", nombre: "Enf. Aina Bosch", rol: "enfermeria-hospitalaria", pin: "4444" },
+  { practitionerId: "prof-internista", nombre: "Dr. Andreu Molins", rol: "medicina-interna", pin: "5555" },
 ];
 
 /** Etiqueta legible de cada rol para la interfaz. */
@@ -56,6 +63,7 @@ export const ETIQUETA_ROL: Record<RolRSNA, string> = {
   "medico-familia": "Medicina de familia",
   enfermeria: "Enfermería (Atención Primaria)",
   "enfermeria-hospitalaria": "Enfermería hospitalaria (planta)",
+  "medicina-interna": "Medicina interna (hospital)",
   administracion: "Administración · tramitación",
   paciente: "Paciente",
 };

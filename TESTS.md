@@ -45,6 +45,7 @@ src/extensiones/medico-familia/circuito.test.tsx
 src/extensiones/enfermeria/circuito.test.tsx
 src/extensiones/derivaciones-ap/circuito.test.tsx
 src/extensiones/enfermeria-hospitalaria/circuito.test.tsx
+src/extensiones/medicina-interna/circuito.test.tsx
 ```
 
 Más la configuración: `vitest.config.ts` (separada de `vite.config.ts`, que
@@ -76,7 +77,7 @@ ejercita la reserva en memoria. Es la mitad del repositorio que un navegador
 real sí usaría.
 
 ### Núcleo — `nucleo/extensiones/registro.ts` (`registro.test.ts`, 7 tests)
-- `manifiestosDisponibles()` descubre los 4 manifiestos reales vía
+- `manifiestosDisponibles()` descubre los manifiestos reales (5 extensiones) vía
   `import.meta.glob`.
 - **Solo se montan las extensiones cuyo rol coincide con la sesión**: probado
   para `medico-familia` y `enfermeria` (cada una monta únicamente sus propios
@@ -126,7 +127,7 @@ una extensión).
 
 ---
 
-## Las cuatro extensiones — tests de circuito completo
+## Las extensiones — tests de circuito completo
 
 Cada test monta el componente **real** que exporta `crearPanelXxx(ctx)` (el
 mismo que usa `nucleo/extensiones/registro.ts` al cargar la extensión), con un
@@ -205,6 +206,27 @@ alerta exige decisión explícita y queda auditada.
 notas de enfermería de planta (comparte componente con el hueco transversal
 de abajo).
 
+### 5 · Medicina interna — informe de alta y riesgo (H-5/B-05) — `circuito.test.tsx`, 4 tests
+Un test de unidad de la escala nueva del núcleo y tres de circuito:
+- **`estimarRiesgoIngreso` (B-05-3, índice LACE — G-20):** determinista y
+  explicable; comprueba las tres bandas oficiales (bajo/moderado/alto) con
+  puntuaciones exactas calculadas a mano, que cada componente L/A/C/E deja su
+  "porqué", y que el componente E respeta el tope de 4 puntos del índice.
+- **Circuito del alta (B-05-1):** episodio sembrado (ingreso urgente de 8 días,
+  IC + ERC, 2 urgencias previas) → borrador IA `preliminary` con origen `ia`,
+  estructura RD 1093/2010, diagnósticos CIE-10, medicación y riesgo LACE
+  embebido → edición humana (`decision-humana: editada`, D-16) → firma →
+  `final` + `Encounter → finished` con `period.end` (cama liberada) + `Task`
+  "informe-alta" a medicina de familia con prioridad `urgent` (riesgo alto) →
+  `AuditEvent` en los cuatro pasos (generación, firma, cierre, aviso).
+- **Regla de oro:** descartar el borrador no deja nada en la historia (ni
+  documento `current`, ni `Task`, y el ingreso sigue abierto) y queda auditado.
+- **Dashboard (B-05-2):** la pantalla única agrega problemas CIE-10,
+  medicación y el riesgo con su porqué desplegable.
+
+**No cubierto de esta extensión:** la selección de paciente en los paneles
+(los tests corren con un único ingreso sembrado) y los estados de planta vacía.
+
 ---
 
 ## Huecos conocidos (para no dar falsa sensación de seguridad)
@@ -228,9 +250,10 @@ de abajo).
   extensión 1 vía `proponerAccion`... en realidad ni eso, ver punto anterior).
   El motor de búsqueda/índice invertido (`buscarCIE10`, sinónimos,
   compatibilidad léxica) no tiene test propio.
-- **`nucleo/ia/pasarela.ts` (~65%)**: los motores usados por los 4 circuitos
+- **`nucleo/ia/pasarela.ts`**: los motores usados por los circuitos
   (`priorizarDerivacion`, `evaluarObservacion`, `calcularNEWS2`,
-  `revisarCalidadVolante`, `redactarVolante`) están cubiertos por los tests de
+  `revisarCalidadVolante`, `redactarVolante`, `estimarRiesgoIngreso`,
+  `redactarInformeAlta`) están cubiertos por los tests de
   circuito, pero solo en los casos concretos que disparan esos circuitos.
   `evaluarMedicacion` (CDSS de interacciones y revisión +2 años) y
   `estructurarNota` (scribe) **no tienen ningún test**, ni de sus reglas
@@ -255,7 +278,9 @@ de abajo).
 
 ## Cobertura numérica (informe de Vitest/v8, `npm run test:coverage`)
 
-Cifras de la ejecución de referencia (40 tests, 7 ficheros, todos en verde):
+Cifras de la ejecución de referencia previa a la Ext. 5 (40 tests, 7
+ficheros); la suite actual es de **44 tests en 8 ficheros**, todos en verde —
+regenerar la tabla con `npm run test:coverage` tras cada extensión nueva:
 
 | Ámbito | % Statements |
 |---|---|

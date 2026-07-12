@@ -324,6 +324,13 @@ export function sembrar(repo: Repositorio): void {
     practitioner: { reference: "Practitioner/prof-enfhosp", display: "Enf. Aina Bosch" },
     code: [{ text: "enfermeria-hospitalaria" }],
   });
+  // Internista de la planta (Ext. 5 · H-5 / B-05).
+  repo.guardar<Practitioner>({ resourceType: "Practitioner", id: "prof-internista", name: [{ text: "Dr. Andreu Molins" }] });
+  repo.guardar<PractitionerRole>({
+    resourceType: "PractitionerRole", id: "rol-internista",
+    practitioner: { reference: "Practitioner/prof-internista", display: "Dr. Andreu Molins" },
+    code: [{ text: "medicina-interna" }],
+  });
   // Planta y camas (FHIR Location: 'wa' = ward, 'bd' = bed).
   repo.guardar({ resourceType: "Location", id: "planta-3", status: "active", name: "Planta 3 · Medicina Interna", physicalType: { text: "wa" } } as any);
   for (const cama of ["301-A", "301-B", "302-A", "303-A"]) {
@@ -338,24 +345,43 @@ export function sembrar(repo: Repositorio): void {
   const ingresados: {
     id: string; nombre: string; nacimiento: string; genero: "male" | "female"; cama: string;
     problema: { code: string; texto: string }; motivo: string;
+    /** Ext. 5 (B-05): tipo de ingreso (componente A del LACE), comorbilidades
+     *  añadidas, medicación activa del episodio y nº de visitas previas a
+     *  urgencias en 6 meses (componente E del LACE). */
+    tipoIngreso: "urgente" | "programado";
+    otrosProblemas: { code: string; texto: string }[];
+    medicacion: string[];
+    urgenciasPrevias6m: number;
     constantes: { fr: number; spo2: number; temp: number; tas: number; tad: number; fc: number; acvpu: string };
   }[] = [
     {
       id: "pac-h1", nombre: "Josep Vila Roca", nacimiento: "1952-02-19", genero: "male", cama: "302-A",
       problema: { code: "J44.1", texto: "EPOC con exacerbación aguda" },
       motivo: "Ingreso por agudización de EPOC, en tratamiento broncodilatador y corticoide",
+      tipoIngreso: "urgente",
+      otrosProblemas: [{ code: "I50.9", texto: "Insuficiencia cardíaca crónica" }, { code: "E11.9", texto: "Diabetes mellitus tipo 2" }],
+      medicacion: ["Salbutamol inhalado 100 µg a demanda", "Prednisona 30 mg/24 h (pauta descendente)", "Furosemida 40 mg/24 h", "Metformina 850 mg/12 h"],
+      urgenciasPrevias6m: 2,
       constantes: { fr: 18, spo2: 95, temp: 36.8, tas: 128, tad: 78, fc: 88, acvpu: "A" },
     },
     {
       id: "pac-h2", nombre: "Montserrat Grau Pla", nacimiento: "1946-08-30", genero: "female", cama: "301-A",
       problema: { code: "S72.0", texto: "Fractura de cadera intervenida (postoperatorio)" },
       motivo: "Postoperatorio de prótesis de cadera, día +2, inicio de sedestación",
+      tipoIngreso: "programado",
+      otrosProblemas: [],
+      medicacion: ["Enoxaparina 40 mg/24 h sc", "Paracetamol 1 g/8 h"],
+      urgenciasPrevias6m: 0,
       constantes: { fr: 16, spo2: 97, temp: 36.6, tas: 125, tad: 75, fc: 78, acvpu: "A" },
     },
     {
       id: "pac-h3", nombre: "Ramon Costa Bru", nacimiento: "1958-11-05", genero: "male", cama: "303-A",
       problema: { code: "J18.9", texto: "Neumonía adquirida en la comunidad" },
       motivo: "Neumonía en tratamiento antibiótico iv, día +1",
+      tipoIngreso: "urgente",
+      otrosProblemas: [{ code: "N18.3", texto: "Enfermedad renal crónica estadio 3" }],
+      medicacion: ["Ceftriaxona 2 g/24 h iv", "Paracetamol 1 g/8 h"],
+      urgenciasPrevias6m: 1,
       constantes: { fr: 21, spo2: 94, temp: 38.3, tas: 108, tad: 66, fc: 96, acvpu: "A" },
     },
   ];
@@ -370,15 +396,46 @@ export function sembrar(repo: Repositorio): void {
       clinicalStatus: { text: "active" },
       code: { coding: [{ system: "http://hl7.org/fhir/sid/icd-10", code: ing.problema.code }], text: ing.problema.texto },
     });
-    repo.guardar<Encounter>({
+    ing.otrosProblemas.forEach((pr, i) => {
+      repo.guardar<Condition>({
+        resourceType: "Condition", id: `cond-${ing.id}-x${i}`, subject: { reference: `Patient/${ing.id}` },
+        clinicalStatus: { text: "active" },
+        code: { coding: [{ system: "http://hl7.org/fhir/sid/icd-10", code: pr.code }], text: pr.texto },
+      });
+    });
+    ing.medicacion.forEach((med, i) => {
+      repo.guardar<MedicationRequest>({
+        resourceType: "MedicationRequest", id: `med-${ing.id}-${i}`, status: "active",
+        medicationCodeableConcept: { text: med },
+        subject: { reference: `Patient/${ing.id}`, display: ing.nombre },
+        authoredOn: haceDias(2),
+        requester: { reference: "Practitioner/prof-internista", display: "Dr. Andreu Molins" },
+      });
+    });
+    // Visitas previas a urgencias (class EMER, estándar FHIR) — componente E del LACE (B-05-3).
+    for (let u = 0; u < ing.urgenciasPrevias6m; u++) {
+      repo.guardar<Encounter>({
+        resourceType: "Encounter", id: `urg-${ing.id}-${u}`, status: "finished",
+        class: { code: "EMER", display: "Urgencias" },
+        subject: { reference: `Patient/${ing.id}`, display: ing.nombre },
+        period: { start: haceDias(30 + u * 45), end: haceDias(30 + u * 45) },
+        reasonCode: [{ text: "Visita a urgencias (episodio previo)" }],
+      });
+    }
+    const ingreso: Encounter = {
       resourceType: "Encounter", id: `ing-${ing.id}`, status: "in-progress",
       class: { code: "IMP", display: "Hospitalización" },
       subject: { reference: `Patient/${ing.id}`, display: ing.nombre },
-      participant: [{ individual: { reference: "Practitioner/prof-enfhosp", display: "Enf. Aina Bosch" } }],
+      participant: [
+        { individual: { reference: "Practitioner/prof-enfhosp", display: "Enf. Aina Bosch" } },
+        { individual: { reference: "Practitioner/prof-internista", display: "Dr. Andreu Molins" } },
+      ],
       period: { start: haceDias(2) },
       reasonCode: [{ text: ing.motivo }],
       location: [{ location: { reference: `Location/cama-${ing.cama}`, display: `Cama ${ing.cama}` } }],
-    });
+    };
+    ponerExt(ingreso, EXT.TIPO_INGRESO, ing.tipoIngreso);
+    repo.guardar(ingreso);
     // Consentimiento de grabación (para el scribe de notas de enfermería).
     repo.guardar<Consent>({
       resourceType: "Consent", id: `cons-${ing.id}`, status: "active",

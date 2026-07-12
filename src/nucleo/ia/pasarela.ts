@@ -77,6 +77,21 @@ const INTERACCIONES: { a: RegExp; b: RegExp; detalle: string; indicator: Tarjeta
   { a: /metformina/i, b: /contraste yodado/i, detalle: "Metformina + contraste yodado: suspender temporalmente por riesgo de acidosis láctica.", indicator: "warning" },
 ];
 
+// ---------- Comorbilidades (índice LACE · componente C) ----------
+// Pesos tipo Charlson (índice publicado en literatura de acceso abierto)
+// sobre PREFIJOS de CIE-10. Subconjunto de demostración declarado como NO
+// exhaustivo (misma disciplina de honestidad que INTERACCIONES/G-6).
+const COMORBILIDADES_CHARLSON: { nombre: string; prefijos: string[]; peso: number }[] = [
+  { nombre: "Insuficiencia cardíaca", prefijos: ["I50"], peso: 1 },
+  { nombre: "EPOC / enfermedad pulmonar crónica", prefijos: ["J44", "J43", "J45"], peso: 1 },
+  { nombre: "Diabetes mellitus", prefijos: ["E10", "E11"], peso: 1 },
+  { nombre: "Enfermedad cerebrovascular", prefijos: ["I63", "I64", "G45"], peso: 1 },
+  { nombre: "Demencia", prefijos: ["F00", "F01", "F03", "G30"], peso: 1 },
+  { nombre: "Enfermedad renal crónica (moderada-grave)", prefijos: ["N18"], peso: 2 },
+  { nombre: "Neoplasia activa", prefijos: ["C"], peso: 2 },
+  { nombre: "Hepatopatía moderada-grave", prefijos: ["K70", "K74"], peso: 3 },
+];
+
 // ---------- Umbrales RPM ----------
 // Constantes generales: bandas de NEWS2 (Royal College of Physicians, estándar
 // abierto, citado en el propio mapa B-03-2). Métricas de enfermedad (peso en ICC,
@@ -349,6 +364,118 @@ export const pasarelaIA = {
       `Medicación activa: ${datos.medicacionActiva.join("; ") || "sin medicación activa"}.`,
       `Últimos datos relevantes: ${datos.ultimosDatos.join("; ") || "sin datos recientes"}.`,
       `Pruebas ya solicitadas/realizadas: ${datos.pruebasPedidas.join("; ") || "ninguna registrada"} (evitar duplicidades).`,
+    ].join("\n");
+  },
+
+  /**
+   * B-05-3 · RIESGO DE INGRESO/REINGRESO en crónicos (activación del anclaje
+   * declarado en el manifiesto de la Ext. 2 — la implementación vive AQUÍ, en
+   * el núcleo, y la consumen las extensiones sin duplicarla).
+   *
+   * Modelo: índice LACE (van Walraven et al., CMAJ 2010 — publicado en
+   * literatura de acceso abierto; GAPS G-20): L estancia + A ingreso urgente +
+   * C comorbilidad (pesos tipo Charlson sobre los códigos CIE-10 activos) +
+   * E visitas a urgencias en 6 meses. Determinista y EXPLICABLE: cada punto
+   * lleva su porqué. Es una escala de cribado, no un modelo ML (eso es N-3):
+   * la puntuación SEÑALA, el médico decide.
+   */
+  estimarRiesgoIngreso(entrada: {
+    diasEstancia: number;
+    ingresoUrgente: boolean;
+    /** Códigos CIE-10 de los problemas ACTIVOS del paciente (p. ej. "I50.9"). */
+    codigosCIEActivos: string[];
+    visitasUrgencias6m: number;
+  }): { puntos: number; banda: "bajo" | "moderado" | "alto"; porque: string[]; fuente: string } {
+    const porque: string[] = [];
+    let puntos = 0;
+
+    // L · Length of stay (bandas oficiales del índice).
+    const d = Math.max(0, Math.floor(entrada.diasEstancia));
+    const l = d < 1 ? 0 : d === 1 ? 1 : d === 2 ? 2 : d === 3 ? 3 : d <= 6 ? 4 : d <= 13 ? 5 : 7;
+    puntos += l;
+    porque.push(`L · Estancia de ${d} día(s) (+${l})`);
+
+    // A · Acuity (ingreso urgente por urgencias).
+    if (entrada.ingresoUrgente) { puntos += 3; porque.push("A · Ingreso urgente vía urgencias (+3)"); }
+    else porque.push("A · Ingreso programado (+0)");
+
+    // C · Comorbidity: pesos tipo Charlson sobre prefijos CIE-10 (subconjunto
+    // demo declarado, tabla abierta — no exhaustivo, igual que G-6).
+    let charlson = 0;
+    const vistas = new Set<string>();
+    for (const codigo of entrada.codigosCIEActivos) {
+      const c = codigo.toUpperCase();
+      const regla = COMORBILIDADES_CHARLSON.find((r) => r.prefijos.some((p) => c.startsWith(p)));
+      if (regla && !vistas.has(regla.nombre)) {
+        vistas.add(regla.nombre);
+        charlson += regla.peso;
+        porque.push(`C · ${regla.nombre} (Charlson +${regla.peso})`);
+      }
+    }
+    const cPuntos = charlson === 0 ? 0 : charlson === 1 ? 1 : charlson === 2 ? 2 : charlson === 3 ? 3 : 5;
+    puntos += cPuntos;
+    porque.push(`C · Índice de comorbilidad ${charlson} → +${cPuntos}`);
+
+    // E · Emergency: visitas a urgencias en los últimos 6 meses (tope 4).
+    const e = Math.min(4, Math.max(0, entrada.visitasUrgencias6m));
+    puntos += e;
+    porque.push(`E · ${entrada.visitasUrgencias6m} visita(s) a urgencias en 6 meses (+${e})`);
+
+    const banda = puntos >= 10 ? "alto" : puntos >= 5 ? "moderado" : "bajo";
+    return { puntos, banda, porque, fuente: "Índice LACE (van Walraven et al., CMAJ 2010) + pesos de comorbilidad tipo Charlson — escala de cribado, no diagnóstica" };
+  },
+
+  /**
+   * B-05-1 · Redacta el borrador del INFORME DE ALTA a partir del episodio.
+   * Estructura: contenido mínimo del informe clínico de alta del SNS
+   * (RD 1093/2010, norma pública española — GAPS G-19). Motor de plantilla
+   * determinista tras la pasarela (sustituible por LLM on-premise, D-5);
+   * nace como DocumentReference `preliminary` y NO existe en la historia
+   * hasta la firma del médico (patrón DOC, regla de oro).
+   */
+  redactarInformeAlta(datos: {
+    paciente: string;
+    edad?: number;
+    cama?: string;
+    fechaIngreso?: string;
+    motivoIngreso: string;
+    tipoIngreso: string; // 'urgente' | 'programado'
+    problemasActivos: { texto: string; codigo?: string }[];
+    ultimasConstantes: string[];
+    evolucion: string[]; // notas firmadas del episodio (resumen)
+    medicacionAlAlta: string[];
+    riesgoReingreso: { puntos: number; banda: string; porque: string[] };
+  }): string {
+    const f = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("es-ES") : "—");
+    return [
+      `INFORME CLÍNICO DE ALTA (borrador IA — REVISAR Y FIRMAR)`,
+      `Estructura: contenido mínimo RD 1093/2010 (informe clínico de alta del SNS).`,
+      ``,
+      `1 · DATOS DEL PACIENTE Y DEL EPISODIO`,
+      `Paciente: ${datos.paciente}${datos.edad !== undefined ? ` · ${datos.edad} años` : ""}${datos.cama ? ` · ${datos.cama}` : ""}`,
+      `Fecha de ingreso: ${f(datos.fechaIngreso)} · Tipo de ingreso: ${datos.tipoIngreso} · Fecha de alta: ${new Date().toLocaleDateString("es-ES")}`,
+      ``,
+      `2 · MOTIVO DE INGRESO`,
+      datos.motivoIngreso || "(REVISAR: sin motivo registrado)",
+      ``,
+      `3 · DIAGNÓSTICOS (CIE-10)`,
+      ...(datos.problemasActivos.length
+        ? datos.problemasActivos.map((p) => `- ${p.texto}${p.codigo ? ` (${p.codigo})` : ""}`)
+        : ["(REVISAR: sin diagnósticos activos registrados)"]),
+      ``,
+      `4 · EVOLUCIÓN Y COMENTARIOS`,
+      ...(datos.evolucion.length ? datos.evolucion.map((e) => `- ${e}`) : ["(REVISAR: redactar evolución del episodio)"]),
+      `Últimas constantes: ${datos.ultimasConstantes.join("; ") || "sin constantes recientes"}.`,
+      ``,
+      `5 · TRATAMIENTO AL ALTA (conciliar con medicación previa)`,
+      ...(datos.medicacionAlAlta.length ? datos.medicacionAlAlta.map((m) => `- ${m}`) : ["(REVISAR: sin medicación activa registrada)"]),
+      ``,
+      `6 · RECOMENDACIONES Y SEGUIMIENTO`,
+      `Riesgo de reingreso a 30 días (índice LACE): ${datos.riesgoReingreso.puntos} puntos · banda ${datos.riesgoReingreso.banda.toUpperCase()}.`,
+      ...datos.riesgoReingreso.porque.map((p) => `  · ${p}`),
+      datos.riesgoReingreso.banda === "alto"
+        ? `[REVISAR: riesgo ALTO — valorar contacto con AP en 48-72 h y plan de seguimiento reforzado antes de firmar.]`
+        : `[REVISAR: completar recomendaciones, signos de alarma y citas de seguimiento.]`,
     ].join("\n");
   },
 

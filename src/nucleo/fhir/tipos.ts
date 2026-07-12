@@ -64,6 +64,11 @@ export const EXT = {
   DECISION_HUMANA: "https://rsna.example/fhir/ext/decision-humana", // 'aceptada' | 'editada' | 'rechazada'
   CANAL: "https://rsna.example/fhir/ext/canal", // 'wearable' | 'llamada-ia' | 'manual' | 'email' | 'whatsapp' | 'llamada'
   VERIFICACION_IDENTIDAD: "https://rsna.example/fhir/ext/verificacion-identidad", // 'dni-verificado' | 'pendiente'
+  // Tipo de ingreso hospitalario: 'urgente' (vía urgencias) | 'programado'.
+  // Es el componente A del índice LACE (GAPS G-20, B-05-3); en FHIR completo
+  // viaja en Encounter.hospitalization.admitSource — aquí, extensión propia
+  // sobre el subconjunto tipado (D-2).
+  TIPO_INGRESO: "https://rsna.example/fhir/ext/tipo-ingreso",
   // Respuesta del profesional a un aviso CDSS (terminología de los CPOE reales, GAPS G-13):
   // 'mantener' (override: el aviso reaparece en la próxima consulta) | 'retirada' | 'cronico' (suprimir aviso).
   RESPUESTA_CDSS: "https://rsna.example/fhir/ext/respuesta-cdss",
@@ -100,6 +105,7 @@ export type RolRSNA =
   | "medico-familia"
   | "enfermeria"
   | "enfermeria-hospitalaria"
+  | "medicina-interna"
   | "administracion"
   | "paciente"; // preparado, sin extensión en esta fase
 

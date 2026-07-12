@@ -17,26 +17,20 @@ import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/
 import type { DetectedIssue, Encounter, Location, Observation, Patient, Task } from "../../nucleo/fhir/tipos";
 import { EXT } from "../../nucleo/fhir/tipos";
 import { ahora, edad, fechaHora, idDeReferencia, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
+import { ingresosDePlanta as ingresosDePlantaNucleo, observacionesDe as observacionesDeNucleo } from "../../nucleo/fhir/planta";
 
-/** Ingresos activos de la planta: cama → paciente. */
+/**
+ * Ingresos activos y observaciones: PROMOCIONADOS AL NÚCLEO en la Ext. 5
+ * (nucleo/fhir/planta.ts) porque medicina interna lee la misma planta.
+ * Se mantienen aquí como envoltorios con la firma original (ctx) para no
+ * romper los usos ya escritos de esta extensión.
+ */
 export function ingresosDePlanta(ctx: ContextoExtension): { cama: Location; encounter: Encounter; paciente: Patient }[] {
-  const camas = ctx.repo.buscar<Location>("Location", (l) => l.physicalType?.text === "bd" && l.status !== "inactive");
-  const resultado: { cama: Location; encounter: Encounter; paciente: Patient }[] = [];
-  for (const cama of camas) {
-    const enc = ctx.repo.buscar<Encounter>(
-      "Encounter",
-      (e) => e.status === "in-progress" && e.class?.code === "IMP" && Boolean(e.location?.some((l) => l.location.reference === `Location/${cama.id}`))
-    )[0];
-    const pacienteId = enc ? idDeReferencia(enc.subject) : undefined;
-    const paciente = pacienteId ? ctx.repo.leer<Patient>("Patient", pacienteId) : undefined;
-    if (enc && paciente) resultado.push({ cama, encounter: enc, paciente });
-    else resultado.push({ cama, encounter: enc as Encounter, paciente: paciente as Patient }); // cama libre → paciente undefined
-  }
-  return resultado.sort((a, b) => (a.cama.name ?? "").localeCompare(b.cama.name ?? ""));
+  return ingresosDePlantaNucleo(ctx.repo);
 }
 
 export function observacionesDe(ctx: ContextoExtension, pacienteId: string): Observation[] {
-  return ctx.repo.buscar<Observation>("Observation", (o) => o.subject.reference === `Patient/${pacienteId}`);
+  return observacionesDeNucleo(ctx.repo, pacienteId);
 }
 
 export function crearPanelPlanta(ctx: ContextoExtension) {

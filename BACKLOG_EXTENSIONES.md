@@ -41,7 +41,7 @@ Método del proyecto: **nada se descarta**. Todo rol del Mapa Maestro que no se 
 | H-2 Admisión/citas (B-02) | CITA, COM+CONS (recordatorios), SR+PRIO (triaje NLP de volantes) | N-2, N-3 (no-show) | Media-Alta | G-3 |
 | ~~H-3 Enfermería hospitalaria (B-03)~~ | ✅ **CONSTRUIDA (Ext. 4, `extensiones/enfermeria-hospitalaria/`)**: panel de camas con NEWS2 agregado en tiempo real y alertas validadas por enfermería (B-03-2, G-4 ampliado, G-18), briefing de turno como DOC borrador→firma + relevos vía TASK (B-03-4), notas con el scribe compartido del núcleo (B-03-1 = G-2, cero duplicación). Preparadas: B-03-3 y B-03-5 (dependen de N-5) | Pendiente N-5 (escáner medicación, stocks) y N-8 (monitores del HIS para NEWS2 continuo) | — | G-2, G-4, G-18 |
 | H-4 Técnicos/Rx/Lab (B-04) | ISSUE (valores críticos con escalado vía TASK), SR+PRIO (worklist) | N-4 (imagen — MDR/CE), N-8 (LIS/RIS) | Alta | G-3, G-8 |
-| H-5 Internista (B-05) | DOC (informe de alta borrador→firma), briefing G-1 ampliado a dashboard | N-3 (**B-05-3 riesgo de ingreso — ya anclado en el manifiesto de la Ext. 2**), N-8 | Media-Alta | G-1, G-5 |
+| ~~H-5 Internista (B-05)~~ | ✅ **CONSTRUIDA (Ext. 5, `extensiones/medicina-interna/`)**: informe de alta borrador→firma con estructura RD 1093/2010 (B-05-1, GAPS G-19, patrón DOC reutilizado — la firma cierra el ingreso, libera la cama y avisa a AP vía TASK, D-32), dashboard de paciente integrado (B-05-2 = briefing A-06-2 ampliado con IPS G-14 + NEWS2 G-4 + riesgo), y **B-05-3 activada**: riesgo de reingreso como función del NÚCLEO (`estimarRiesgoIngreso`, índice LACE — G-20, D-31), retirada del anclaje de la Ext. 2 sin duplicarla. Preparadas: B-05-4 (prescripción contextualizada) y C-10 | Pendiente N-3 (el ML real de 30-60 días sustituirá la escala LACE tras la pasarela) y N-8 | — | G-19, G-20 |
 | H-6 Especialistas (B-06) | Briefing (C-8 = mismo patrón A-06-2), CITA (predicción duración → N-3), checklist preop. como DOC | N-3 | Media | G-1, G-5 |
 | H-7 Derivaciones entre especialidades (B-07) | SR+PRIO (misma pieza de la Ext. 1 con destinos internos), TASK, portal paciente → N-1 | N-3 (deterioro en espera) | Media | G-3, G-8 |
 
@@ -102,6 +102,6 @@ Se implementa como **capacidad N-7 del núcleo**: perfil de accesibilidad persis
 
 ## Lectura estratégica del backlog
 
-1. **Lo más barato ahora** es lo que reutiliza piezas ya construidas: ~~AP-13~~ (✅ construida como Ext. 3), C-8 y C-9 (generalizaciones directas), ~~H-3~~ (✅ construida como Ext. 4), C-7/B-05-3/E-02-1 (ya anclados en manifiestos).
+1. **Lo más barato ahora** es lo que reutiliza piezas ya construidas: ~~AP-13~~ (✅ construida como Ext. 3), C-8 y C-9 (generalizaciones directas), ~~H-3~~ (✅ construida como Ext. 4), ~~H-5~~ (✅ construida como Ext. 5, con ~~B-05-3~~ activada en el núcleo), C-7/E-02-1 (siguen anclados en el manifiesto de la Ext. 2). H-6 (especialistas) es ahora aún más barato: briefing, DOC y riesgo ya existen.
 2. **Los tres desbloqueadores** que más extensiones liberan son N-1 (identidad/rol paciente — toda la PARTE V y media PARTE VII), N-8 (integración legacy — todo el hospital) y N-3 (ML real — los predictores). Son inversiones de núcleo, no de extensión.
 3. **Lo más caro/regulado** (N-4 imagen con marcado CE, UCI en tiempo real, salud mental predictiva) queda conscientemente al final, como ya apuntaba la § NORMATIVA del mapa.
