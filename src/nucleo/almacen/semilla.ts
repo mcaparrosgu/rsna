@@ -6,7 +6,7 @@
 import type { Repositorio } from "./repositorio";
 import type {
   Patient, Practitioner, PractitionerRole, Condition, MedicationRequest,
-  Observation, Encounter, Consent, Flag, Appointment, Task,
+  Observation, Encounter, Consent, Flag, Appointment, Task, ServiceRequest,
 } from "../fhir/tipos";
 import { ahora, ponerExt } from "../fhir/utilidades";
 import { EXT } from "../fhir/tipos";
@@ -221,6 +221,10 @@ export function sembrar(repo: Repositorio): void {
     { id: "prof-tsocial", nombre: "TS Rosa Camps", rol: "trabajo-social" },
     { id: "prof-trauma", nombre: "Dr. Julen Etxeberria", rol: "traumatologia" },
     { id: "prof-gine", nombre: "Dra. Marta Ríos", rol: "ginecologia" },
+    // Ext. 6 (H-6): cardióloga de demo. Su ESPECIALIDAD viaja en PractitionerRole.code
+    // (campo estándar), igual que la del Dr. Etxeberria (traumatologia) — el rol de
+    // login de ambos es "especialista" (auth.ts, PIN 6666/7777).
+    { id: "prof-cardio", nombre: "Dra. Nuria Ferrer", rol: "cardiologia" },
   ];
   for (const o of otros) {
     repo.guardar<Practitioner>({ resourceType: "Practitioner", id: o.id, name: [{ text: o.nombre }] });
@@ -494,6 +498,60 @@ export function sembrar(repo: Repositorio): void {
     owner: { display: "enfermeria-hospitalaria" },
     authoredOn: horasAtras(6),
   });
+
+  // ---------- Interconsultas sembradas (Ext. 6 · H-6/B-06-5, GAPS G-21) ----------
+  // ServiceRequest = la petición clínica; Task = seguimiento con businessStatus
+  // (pendiente → respondida → cerrada), el mismo patrón de fases de AP-13/G-17.
+  const interconsultas: {
+    id: string; destino: string; prioridad: "routine" | "urgent";
+    pacRef: string; pacNombre: string; solicitanteRef: string; solicitanteNombre: string;
+    pregunta: string; dossier: string; horas: number;
+  }[] = [
+    {
+      id: "ic-1", destino: "traumatologia", prioridad: "urgent",
+      pacRef: "Patient/pac-h2", pacNombre: "Montserrat Grau Pla",
+      solicitanteRef: "Practitioner/prof-internista", solicitanteNombre: "Dr. Andreu Molins",
+      pregunta: "Paciente ingresada con caída en planta y dolor en cadera derecha con impotencia funcional. Rx pendiente de informar. ¿Valoración de fractura y manejo (conservador vs. quirúrgico)?",
+      dossier: "DOSSIER DE INTERCONSULTA (compilado automáticamente)\nPaciente: Montserrat Grau Pla · 79 años\n· Problemas activos: ver HC de planta\n· Contexto: ingreso en curso, cama 301-A",
+      horas: 5,
+    },
+    {
+      id: "ic-2", destino: "cardiologia", prioridad: "routine",
+      pacRef: "Patient/pac-2", pacNombre: "Antoni Pujol Serra",
+      solicitanteRef: "Practitioner/prof-medica", solicitanteNombre: "Dra. Laia Vendrell",
+      pregunta: "IC en seguimiento con RPM: episodios de ganancia de peso recurrentes pese a ajuste diurético. ¿Optimización de tratamiento o cita presencial?",
+      dossier: "DOSSIER DE INTERCONSULTA (compilado automáticamente)\nPaciente: Antoni Pujol Serra\n· Problema activo: insuficiencia cardíaca (RPM activo, alertas de peso previas)",
+      horas: 30,
+    },
+  ];
+  for (const ic of interconsultas) {
+    const creada = new Date(Date.now() - ic.horas * 3600 * 1000).toISOString();
+    const limite = new Date(new Date(creada).getTime() + (ic.prioridad === "urgent" ? 24 : 48) * 3600 * 1000).toISOString();
+    repo.guardar<ServiceRequest>({
+      resourceType: "ServiceRequest", id: `sr-${ic.id}`, status: "active", intent: "order",
+      priority: ic.prioridad,
+      category: [{ text: "interconsulta" }],
+      code: { text: ic.destino },
+      subject: { reference: ic.pacRef, display: ic.pacNombre },
+      requester: { reference: ic.solicitanteRef, display: ic.solicitanteNombre },
+      reasonCode: [{ text: ic.pregunta }],
+      note: [{ text: ic.dossier, time: creada }],
+      authoredOn: creada,
+    });
+    repo.guardar<Task>({
+      resourceType: "Task", id: `t-${ic.id}`, status: "requested", intent: "order",
+      priority: ic.prioridad,
+      code: { text: "interconsulta" },
+      businessStatus: { text: "pendiente" },
+      description: `Interconsulta a ${ic.destino} · ${ic.pacNombre}`,
+      for: { reference: ic.pacRef, display: ic.pacNombre },
+      focus: { reference: `ServiceRequest/sr-${ic.id}`, display: "Interconsulta" },
+      requester: { reference: ic.solicitanteRef, display: ic.solicitanteNombre },
+      owner: { display: ic.destino },
+      restriction: { period: { end: limite } },
+      authoredOn: creada,
+    });
+  }
 
   // ---------- Tareas personales del día (mejora 2h: bloques Importantes / A tener en cuenta) ----------
   const tareas: { id: string; quien: string; nombre: string; texto: string; importante: boolean; dias: number }[] = [

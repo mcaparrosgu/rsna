@@ -497,4 +497,50 @@ export const pasarelaIA = {
     ];
     return { apta: comprobaciones.every((c) => c.ok || !c.obligatoria), comprobaciones };
   },
+
+  /**
+   * Ext. 6 (H-6) · B-06-5 / C-10 · Dossier automático de INTERCONSULTA.
+   *
+   * El Mapa Maestro describe la interconsulta virtual asistida así: "la IA
+   * genera un dossier preelaborado (analíticas, medicación activa,
+   * comorbilidades, informes previos) y determina la urgencia; se envía como
+   * consulta asincrónica y el receptor la ve en cola priorizada" — es el
+   * patrón Advice & Guidance del NHS e-RS (GAPS G-21). Esta función COMPILA
+   * el dossier de forma determinista (agrega lo registrado, no inventa nada)
+   * y SUGIERE una prioridad explicable; quien firma la prioridad final es el
+   * profesional (D-16: la IA propone, el humano decide).
+   */
+  compilarDossierInterconsulta(datos: {
+    paciente: string;
+    edad?: number;
+    problemasActivos: { texto: string; codigo?: string }[];
+    medicacionActiva: string[];
+    ultimasConstantes: string[];
+    informesPrevios: string[]; // documentos firmados del paciente (título · fecha)
+    /** Si el paciente está ingresado: riesgo LACE ya calculado por el núcleo (G-20). */
+    riesgoReingreso?: { puntos: number; banda: string };
+    /** Si hay constantes de planta: NEWS2 agregado (G-4). */
+    news2?: { total: number; banda: string };
+  }): { dossier: string; prioridadSugerida: "routine" | "urgent"; porque: string[] } {
+    const porque: string[] = [];
+    let urgente = false;
+    if (datos.news2 && datos.news2.banda === "alta") { urgente = true; porque.push(`NEWS2 ${datos.news2.total} en banda ALTA`); }
+    if (datos.riesgoReingreso?.banda === "alto") { urgente = true; porque.push(`Riesgo de reingreso ALTO (LACE ${datos.riesgoReingreso.puntos})`); }
+    if (!urgente) porque.push("Sin señales de gravedad en lo registrado (NEWS2/LACE): prioridad ordinaria, plazo orientativo 48 h");
+    else porque.push("Plazo orientativo de respuesta: 24 h");
+
+    const dossier = [
+      `DOSSIER DE INTERCONSULTA (compilado automáticamente — agrega lo registrado, no sustituye la HC)`,
+      `Paciente: ${datos.paciente}${datos.edad !== undefined ? ` · ${datos.edad} años` : ""}`,
+      ``,
+      `· Problemas activos (CIE-10): ${datos.problemasActivos.length ? datos.problemasActivos.map((p) => `${p.texto}${p.codigo ? ` (${p.codigo})` : ""}`).join("; ") : "ninguno registrado"}`,
+      `· Medicación activa: ${datos.medicacionActiva.length ? datos.medicacionActiva.join("; ") : "sin medicación activa"}`,
+      `· Últimas constantes: ${datos.ultimasConstantes.length ? datos.ultimasConstantes.join(" · ") : "sin constantes registradas"}`,
+      datos.news2 ? `· NEWS2 agregado: ${datos.news2.total} (banda ${datos.news2.banda})` : "",
+      datos.riesgoReingreso ? `· Riesgo de reingreso (LACE, G-20): ${datos.riesgoReingreso.puntos} puntos · banda ${datos.riesgoReingreso.banda}` : "",
+      `· Informes previos firmados: ${datos.informesPrevios.length ? datos.informesPrevios.join(" | ") : "ninguno"}`,
+    ].filter(Boolean).join("\n");
+
+    return { dossier, prioridadSugerida: urgente ? "urgent" : "routine", porque };
+  },
 };

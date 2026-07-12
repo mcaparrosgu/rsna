@@ -1,4 +1,7 @@
 /**
+ * NÚCLEO · ui/hospital (nacido en la Ext. 5, PROMOCIONADO en la Ext. 6 — D-33:
+ * medicina interna y especialistas comparten estas pantallas y las extensiones
+ * no se importan entre sí, mismo criterio que D-30/planta y el Scribe).
  * EXTENSIÓN 5 · Panel "Altas" — informe de alta asistido (B-05-1 · nudo 1 del
  * mapa: el informe manual de 15-30 min bloquea la cama hasta mediodía).
  *
@@ -14,12 +17,12 @@
  * Regla de oro intacta: el informe no existe en la historia hasta la firma.
  */
 import { useState } from "react";
-import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
-import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
-import type { Condition, DocumentReference, Encounter, MedicationRequest, Task } from "../../nucleo/fhir/tipos";
-import { EXT } from "../../nucleo/fhir/tipos";
-import { ahora, edad, fechaHora, idDeReferencia, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
-import { ingresosDePlanta, observacionesDe } from "../../nucleo/fhir/planta";
+import type { ContextoExtension } from "../../extensiones/tipos";
+import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../componentes";
+import type { Condition, DocumentReference, Encounter, MedicationRequest, Task } from "../../fhir/tipos";
+import { EXT } from "../../fhir/tipos";
+import { ahora, edad, fechaHora, idDeReferencia, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../fhir/utilidades";
+import { ingresosDePlanta, observacionesDe } from "../../fhir/planta";
 import { riesgoDeIngreso } from "./riesgo";
 
 const TIPO_DOC = "Informe de alta";

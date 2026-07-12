@@ -18,8 +18,8 @@ import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import type { AuditEvent, Condition, DocumentReference, Encounter, Location, MedicationRequest, Patient, Task } from "../../nucleo/fhir/tipos";
 import { EXT } from "../../nucleo/fhir/tipos";
 import { leerExt, ponerExt } from "../../nucleo/fhir/utilidades";
-import { crearPanelAlta } from "./PanelAlta";
-import { crearPanelPacientes } from "./PanelPacientes";
+import { crearPanelAlta } from "../../nucleo/ui/hospital/PanelAlta";
+import { crearPanelPacientes } from "../../nucleo/ui/hospital/PanelPacientes";
 
 async function construirCtx(): Promise<ContextoExtension> {
   const repo = new Repositorio();

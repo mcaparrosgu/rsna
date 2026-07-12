@@ -1,4 +1,7 @@
 /**
+ * NÚCLEO · ui/hospital (nacido en la Ext. 5, PROMOCIONADO en la Ext. 6 — D-33:
+ * medicina interna y especialistas comparten estas pantallas y las extensiones
+ * no se importan entre sí, mismo criterio que D-30/planta y el Scribe).
  * EXTENSIÓN 5 · Panel "Mis pacientes" — dashboard de paciente integrado
  * (B-05-2 · nudo 3 del mapa: "decisiones con información incompleta,
  * 10-15 min/paciente buscando info").
@@ -11,11 +14,11 @@
  * panel agrega, no decide.
  */
 import { useState } from "react";
-import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
-import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
-import type { Condition, DocumentReference, Flag, MedicationRequest, Task } from "../../nucleo/fhir/tipos";
-import { edad, fechaCorta, fechaHora, nombreDe } from "../../nucleo/fhir/utilidades";
-import { ingresosDePlanta, observacionesDe, type IngresoDePlanta } from "../../nucleo/fhir/planta";
+import type { ContextoExtension } from "../../extensiones/tipos";
+import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../componentes";
+import type { Condition, DocumentReference, Flag, MedicationRequest, Task } from "../../fhir/tipos";
+import { edad, fechaCorta, fechaHora, nombreDe } from "../../fhir/utilidades";
+import { ingresosDePlanta, observacionesDe, type IngresoDePlanta } from "../../fhir/planta";
 import { riesgoDeIngreso } from "./riesgo";
 
 export function crearPanelPacientes(ctx: ContextoExtension) {

@@ -6,8 +6,8 @@
  * pasarela (G-4) y el riesgo de reingreso del núcleo (B-05-3, G-20).
  */
 import type { ContextoExtension, ExtensionMontada } from "../../nucleo/extensiones/tipos";
-import { crearPanelPacientes } from "./PanelPacientes";
-import { crearPanelAlta } from "./PanelAlta";
+import { crearPanelPacientes } from "../../nucleo/ui/hospital/PanelPacientes";
+import { crearPanelAlta } from "../../nucleo/ui/hospital/PanelAlta";
 import { crearPanelAuditoria } from "../../nucleo/ui/PanelAuditoria";
 
 export function registrar(ctx: ContextoExtension): ExtensionMontada {

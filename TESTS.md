@@ -324,3 +324,18 @@ Cambios fuera de `src/` (herramienta de tests, no lógica):
 - `vitest.config.ts` (nuevo): configuración de Vitest, reutiliza el plugin de
   React de `vite.config.ts` (que queda intacto).
 - `tests/setup.ts` (nuevo): carga `@testing-library/jest-dom`.
+
+## Añadido en la Ext. 6 (especialista, H-6)
+
+`src/extensiones/especialista/circuito.test.tsx` (3 tests, suite total 47/47):
+- **Pasarela** `compilarDossierInterconsulta` (B-06-5/C-10): el dossier agrega
+  lo registrado (CIE-10, medicación, constantes) y la prioridad sugerida es
+  explicable (riesgo LACE alto → urgente con su porqué; sin señales → ordinaria).
+- **Lista abierta de especialidades** (G-22): el texto libre se normaliza
+  ("Cirugía Torácica" → "cirugia-toracica") y enruta igual que el catálogo.
+- **Circuito completo de la interconsulta** (G-21, D-34) con dos sesiones
+  reales: la cardióloga crea (dossier IA adjunto, prioridad firmada) →
+  Task «pendiente» en la cola de traumatología → el traumatólogo firma la
+  respuesta → «respondida» → la solicitante cierra → «cerrada» +
+  `ServiceRequest completed` + hilo archivado como `DocumentReference final`
+  en la HC del paciente + un `AuditEvent` por cada transición.

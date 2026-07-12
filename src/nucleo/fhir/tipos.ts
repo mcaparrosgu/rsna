@@ -106,6 +106,7 @@ export type RolRSNA =
   | "enfermeria"
   | "enfermeria-hospitalaria"
   | "medicina-interna"
+  | "especialista" // Ext. 6 (H-6/B-06): la especialidad concreta viaja en PractitionerRole.code (campo estándar), no en el rol
   | "administracion"
   | "paciente"; // preparado, sin extensión en esta fase
 

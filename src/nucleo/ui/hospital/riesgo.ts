@@ -1,4 +1,7 @@
 /**
+ * NÚCLEO · ui/hospital (nacido en la Ext. 5, PROMOCIONADO en la Ext. 6 — D-33:
+ * medicina interna y especialistas comparten estas pantallas y las extensiones
+ * no se importan entre sí, mismo criterio que D-30/planta y el Scribe).
  * EXTENSIÓN 5 · Cálculo del riesgo de reingreso (B-05-3) para un ingreso.
  *
  * La ESCALA vive en el núcleo (pasarelaIA.estimarRiesgoIngreso, índice LACE —
@@ -9,10 +12,10 @@
  *   C → códigos CIE-10 de las Condition activas
  *   E → Encounters class EMER de los últimos 6 meses
  */
-import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
-import type { Condition, Encounter } from "../../nucleo/fhir/tipos";
-import { EXT } from "../../nucleo/fhir/tipos";
-import { leerExt } from "../../nucleo/fhir/utilidades";
+import type { ContextoExtension } from "../../extensiones/tipos";
+import type { Condition, Encounter } from "../../fhir/tipos";
+import { EXT } from "../../fhir/tipos";
+import { leerExt } from "../../fhir/utilidades";
 
 export function riesgoDeIngreso(ctx: ContextoExtension, pacienteId: string, ingreso: Encounter) {
   const pid = `Patient/${pacienteId}`;

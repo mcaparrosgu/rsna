@@ -42,6 +42,13 @@ const SCOPES_POR_ROL: Record<RolRSNA, string[]> = {
     "user/MedicationRequest.cru", "user/Task.cru", "user/DetectedIssue.r",
     "user/Consent.r",
   ],
+  // Ext. 6 (H-6/B-06): como medicina-interna + crear/gestionar ServiceRequest (interconsultas).
+  especialista: [
+    "user/Patient.r", "user/Condition.r", "user/Flag.r", "user/Location.r",
+    "user/Observation.r", "user/Encounter.cru", "user/DocumentReference.cru",
+    "user/MedicationRequest.cru", "user/ServiceRequest.cru", "user/Task.cru",
+    "user/DetectedIssue.r", "user/Consent.r",
+  ],
   administracion: [
     "user/Patient.r", "user/Appointment.cru", "user/Task.cru",
     "user/ServiceRequest.ru", "user/DocumentReference.cru", "user/Condition.r",
@@ -56,6 +63,8 @@ export const USUARIOS_DEMO: { practitionerId: string; nombre: string; rol: RolRS
   { practitionerId: "prof-admin", nombre: "Adm. Sofía Peña", rol: "administracion", pin: "3333" },
   { practitionerId: "prof-enfhosp", nombre: "Enf. Aina Bosch", rol: "enfermeria-hospitalaria", pin: "4444" },
   { practitionerId: "prof-internista", nombre: "Dr. Andreu Molins", rol: "medicina-interna", pin: "5555" },
+  { practitionerId: "prof-trauma", nombre: "Dr. Julen Etxeberria", rol: "especialista", pin: "6666" },
+  { practitionerId: "prof-cardio", nombre: "Dra. Nuria Ferrer", rol: "especialista", pin: "7777" },
 ];
 
 /** Etiqueta legible de cada rol para la interfaz. */
@@ -64,6 +73,7 @@ export const ETIQUETA_ROL: Record<RolRSNA, string> = {
   enfermeria: "Enfermería (Atención Primaria)",
   "enfermeria-hospitalaria": "Enfermería hospitalaria (planta)",
   "medicina-interna": "Medicina interna (hospital)",
+  especialista: "Especialista (hospital)",
   administracion: "Administración · tramitación",
   paciente: "Paciente",
 };
