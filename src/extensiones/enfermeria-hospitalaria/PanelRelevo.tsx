@@ -182,7 +182,7 @@ function Briefing({ ctx }: { ctx: ContextoExtension }) {
           )}
           <div className="fila" style={{ marginTop: "0.5rem" }}>
             <button className="primario" onClick={() => firmar(d)}>✓ Revisar y firmar briefing</button>
-            <button onClick={() => { d.status = "superseded"; ctx.repo.guardar(d); ctx.auditoria.registrar("U", "Borrador de briefing descartado", d); }}>Descartar</button>
+            <button onClick={() => { d.status = "superseded"; ctx.repo.guardar(d); ctx.auditoria.registrar("U", "Borrador de briefing descartado", d, "relevo-turno"); }}>Descartar</button>
           </div>
           <p className="nota-pie">El briefing no entra en la historia hasta tu firma; la firma registra si lo editaste (AuditEvent, D-16).</p>
         </Tarjeta>

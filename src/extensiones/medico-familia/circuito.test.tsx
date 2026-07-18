@@ -23,6 +23,7 @@ import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
 import { leerExt } from "../../nucleo/fhir/utilidades";
 import { crearPanelDerivaciones } from "./PanelDerivaciones";
 import { crearPanelGestion } from "./PanelGestion";
+import { proponerAccion } from "./PanelConsulta";
 
 async function construirCtx(): Promise<ContextoExtension> {
   const repo = new Repositorio();
@@ -224,5 +225,40 @@ describe("Extensión Médico de familia — PanelGestion.Tareas filtra por perte
     expect(screen.queryByText(/FUGA:/)).not.toBeInTheDocument();
     expect(screen.getByText("Petición propia a enfermería desde el scribe")).toBeInTheDocument();
     expect(screen.getByText("Aviso de informe de alta para medicina de familia")).toBeInTheDocument();
+  });
+});
+
+describe("Extensión Médico de familia — proponerAccion audita CADA recurso por separado (HUECOS AUD-1/AUD-2)", () => {
+  let ctx: ContextoExtension;
+  let paciente: Patient;
+
+  beforeEach(async () => {
+    ctx = await construirCtx();
+    paciente = sembrarPaciente(ctx.repo);
+  });
+
+  it("una derivación detectada por el scribe deja un AuditEvent enlazado a ESE ServiceRequest (no uno genérico sin recurso)", () => {
+    proponerAccion(ctx, paciente, { tipo: "derivacion", detalle: "Derivación a Cardiología", fragmento: "la derivo a cardiología" });
+
+    const sr = ctx.repo.buscar<ServiceRequest>("ServiceRequest", (s) => s.subject.reference === `Patient/${paciente.id}`)[0];
+    expect(sr).toBeDefined();
+    const auditorias = ctx.repo.buscar<AuditEvent>("AuditEvent");
+    const propia = auditorias.find((a) => a.entity?.[0]?.what?.reference === `ServiceRequest/${sr.id}`);
+    expect(propia).toBeDefined();
+    expect(propia!.purposeOfEvent?.[0]?.text).toBe("accion-detectada-en-consulta");
+    // Regla estructural del hueco: NINGÚN AuditEvent de esta acción queda sin recurso (entity.what indefinido).
+    expect(auditorias.every((a) => a.entity?.[0]?.what !== undefined)).toBe(true);
+  });
+
+  it("una derivación Y un documento detectados en la MISMA consulta dejan DOS AuditEvent distintos, cada uno enlazado a su propio recurso", () => {
+    proponerAccion(ctx, paciente, { tipo: "derivacion", detalle: "Derivación a Neumología", fragmento: "…" });
+    proponerAccion(ctx, paciente, { tipo: "documento", detalle: "justificante de asistencia", fragmento: "…" });
+
+    const sr = ctx.repo.buscar<ServiceRequest>("ServiceRequest", (s) => s.subject.reference === `Patient/${paciente.id}`)[0];
+    const doc = ctx.repo.buscar<DocumentReference>("DocumentReference", (d) => d.subject?.reference === `Patient/${paciente.id}`)[0];
+    const auditorias = ctx.repo.buscar<AuditEvent>("AuditEvent", (a) => a.purposeOfEvent?.[0]?.text === "accion-detectada-en-consulta");
+    expect(auditorias).toHaveLength(2); // antes: un único evento genérico compartido
+    expect(auditorias.some((a) => a.entity?.[0]?.what?.reference === `ServiceRequest/${sr.id}`)).toBe(true);
+    expect(auditorias.some((a) => a.entity?.[0]?.what?.reference === `DocumentReference/${doc.id}`)).toBe(true);
   });
 });

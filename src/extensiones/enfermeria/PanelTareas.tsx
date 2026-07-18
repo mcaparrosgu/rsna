@@ -21,7 +21,7 @@ export function crearPanelTareasEnfermeria(ctx: ContextoExtension) {
     function completar(t: Task) {
       t.status = "completed";
       ctx.repo.guardar(t);
-      ctx.auditoria.registrar("U", `Tarea completada por enfermería: ${t.description}`, t);
+      ctx.auditoria.registrar("U", `Tarea completada por enfermería: ${t.description}`, t, "gestion-administrativa");
       ctx.eventos.publicar("tarea.completada", t.id);
     }
 

@@ -208,7 +208,7 @@ function Peticiones({ ctx, pacientes }: { ctx: ContextoExtension; pacientes: Pat
     };
     ponerExt(sr, EXT.ORIGEN, "humano");
     ctx.repo.guardar(sr);
-    ctx.auditoria.registrar("C", `Borrador de petición de prueba creado: ${prueba}`, sr);
+    ctx.auditoria.registrar("C", `Borrador de petición de prueba creado: ${prueba}`, sr, "peticion-prueba");
     setMotivo("");
   }
 
@@ -315,7 +315,7 @@ function Justificantes({ ctx, pacientes }: { ctx: ContextoExtension; pacientes: 
     };
     ponerExt(doc, EXT.ORIGEN, "humano");
     ctx.repo.guardar(doc);
-    ctx.auditoria.registrar("C", `Borrador de justificante de asistencia creado para ${nombreDe(paciente)}`, doc);
+    ctx.auditoria.registrar("C", `Borrador de justificante de asistencia creado para ${nombreDe(paciente)}`, doc, "justificante-asistencia");
     setDesde("");
     setHasta("");
     setDestinatario("");
@@ -326,7 +326,7 @@ function Justificantes({ ctx, pacientes }: { ctx: ContextoExtension; pacientes: 
     d.author = [refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre)];
     ponerExt(d, EXT.DECISION_HUMANA, "aceptada");
     ctx.repo.guardar(d);
-    ctx.auditoria.registrar("U", `Justificante de asistencia firmado: ${d.subject?.display}`, d);
+    ctx.auditoria.registrar("U", `Justificante de asistencia firmado: ${d.subject?.display}`, d, "justificante-asistencia");
   }
 
   return (
@@ -384,7 +384,7 @@ function Justificantes({ ctx, pacientes }: { ctx: ContextoExtension; pacientes: 
             )}
             <div className="fila" style={{ marginTop: "0.4rem" }}>
               {d.content[0]?.attachment.data && <button className="primario" onClick={() => firmar(d)}>✓ Firmar justificante</button>}
-              <button onClick={() => { d.status = "superseded"; ctx.repo.guardar(d); ctx.auditoria.registrar("U", "Borrador de justificante descartado", d); }}>Descartar</button>
+              <button onClick={() => { d.status = "superseded"; ctx.repo.guardar(d); ctx.auditoria.registrar("U", "Borrador de justificante descartado", d, "justificante-asistencia"); }}>Descartar</button>
             </div>
           </Tarjeta>
         ))}

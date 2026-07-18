@@ -31,8 +31,8 @@ import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/
 import type {
   Condition, DocumentReference, MedicationRequest, Patient, PractitionerRole, ServiceRequest, Task,
 } from "../../nucleo/fhir/tipos";
-import { CODIGOS_TAREA } from "../../nucleo/fhir/tipos";
-import { ahora, edad, fechaHora, idDeReferencia, nombreDe, nuevoId, refDe } from "../../nucleo/fhir/utilidades";
+import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
+import { ahora, edad, fechaHora, idDeReferencia, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
 import { ESPECIALIDADES, etiquetaEspecialidad, normalizarEspecialidad } from "../../nucleo/fhir/especialidades";
 import { ingresosDePlanta, observacionesDe } from "../../nucleo/fhir/planta";
 import { riesgoDeIngreso } from "../../nucleo/ui/hospital/riesgo";
@@ -270,6 +270,10 @@ function NuevaInterconsulta({ ctx, miEspecialidad }: { ctx: ContextoExtension; m
       note: [{ text: compilado.dossier, time: creada }],
       authoredOn: creada,
     };
+    // AUD-5 (D-16): la prioridad sugerida por la IA (compilado.prioridadSugerida)
+    // puede confirmarse tal cual o editarse; queda registrado, igual que ya
+    // hace nucleo/ui/hospital/PanelAlta.tsx con el informe de alta.
+    ponerExt(sr, EXT.DECISION_HUMANA, prioridad === compilado.prioridadSugerida ? "aceptada" : "editada");
     ctx.repo.guardar(sr);
     const tarea: Task = {
       resourceType: "Task", id: nuevoId("t-ic"), status: "requested", intent: "order",
@@ -285,7 +289,16 @@ function NuevaInterconsulta({ ctx, miEspecialidad }: { ctx: ContextoExtension; m
       authoredOn: creada,
     };
     ctx.repo.guardar(tarea);
-    ctx.auditoria.registrar("C", `Interconsulta a ${destinoFinal} creada con dossier IA adjunto (prioridad ${prioridad} firmada por ${ctx.sesion.nombre})`, tarea, "interconsulta");
+    // AUD-4: la interconsulta crea DOS recursos (ServiceRequest + Task) en un
+    // solo acto de firma; cada uno necesita su propio AuditEvent enlazado por
+    // entity.what, no solo el Task.
+    ctx.auditoria.auditarCreacionMultiple(
+      [
+        { recurso: sr, descripcion: `Petición de interconsulta a ${destinoFinal} creada con dossier IA adjunto (prioridad ${prioridad} firmada por ${ctx.sesion.nombre})` },
+        { recurso: tarea, descripcion: `Interconsulta a ${destinoFinal} creada con dossier IA adjunto (prioridad ${prioridad} firmada por ${ctx.sesion.nombre})` },
+      ],
+      "interconsulta"
+    );
     ctx.eventos.publicar("interconsulta.creada", { task: tarea.id, destino: destinoFinal });
     setPregunta(""); setPacienteId(""); setDestino(""); setTextoOtra("");
   }

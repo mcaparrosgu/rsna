@@ -18,8 +18,9 @@ import { Auditoria } from "../../nucleo/auditoria/auditoria";
 import { BusDeEventos } from "../../nucleo/eventos/bus";
 import { pasarelaIA } from "../../nucleo/ia/pasarela";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
-import type { AuditEvent, DocumentReference, Patient, PractitionerRole, ServiceRequest, Task } from "../../nucleo/fhir/tipos";
-import { CODIGOS_TAREA } from "../../nucleo/fhir/tipos";
+import type { AuditEvent, DocumentReference, Observation, Patient, PractitionerRole, ServiceRequest, Task } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
+import { leerExt } from "../../nucleo/fhir/utilidades";
 import { normalizarEspecialidad } from "../../nucleo/fhir/especialidades";
 import { crearPanelEspecialista } from "./PanelEspecialista";
 
@@ -96,6 +97,16 @@ describe("Extensión Especialista — circuito de interconsulta (pendiente → r
     const sr = repo.buscar<ServiceRequest>("ServiceRequest", (s) => s.category?.[0]?.text === "interconsulta")[0];
     expect(sr.note?.[0]?.text).toContain("DOSSIER DE INTERCONSULTA"); // dossier IA adjunto
 
+    // AUD-5 (D-16): sin datos de riesgo, la IA sugiere "routine" y el formulario
+    // se firma sin tocar el selector (también "routine") → decisión "aceptada".
+    expect(leerExt(sr, EXT.DECISION_HUMANA)).toBe("aceptada");
+
+    // AUD-4: la creación deja UN AuditEvent por recurso (ServiceRequest y Task),
+    // no uno solo genérico sobre el Task.
+    const auditoriaCreacion = repo.buscar<AuditEvent>("AuditEvent", (a) => a.purposeOfEvent?.[0]?.text === "interconsulta");
+    expect(auditoriaCreacion.some((a) => a.entity?.[0]?.what?.reference === `ServiceRequest/${sr.id}`)).toBe(true);
+    expect(auditoriaCreacion.some((a) => a.entity?.[0]?.what?.reference === `Task/${tarea.id}`)).toBe(true);
+
     vista1.unmount();
 
     // 2 · El traumatólogo la ve en su cola y FIRMA la respuesta → "respondida".
@@ -120,7 +131,49 @@ describe("Extensión Especialista — circuito de interconsulta (pendiente → r
     // 4 · Trazabilidad: cada transición dejó su AuditEvent.
     const auditoria = repo.buscar<AuditEvent>("AuditEvent", (a) =>
       (a.entity ?? []).some((e) => (e.description ?? "").includes("nterconsulta")));
-    expect(auditoria.length).toBeGreaterThanOrEqual(3); // creada, respondida, cerrada (+ documento)
+    expect(auditoria.length).toBeGreaterThanOrEqual(5); // creada (SR + Task, AUD-4), respondida, cerrada (Task + documento)
+  });
+
+  it("AUD-5: si el firmante NO acepta la prioridad sugerida por la IA, la decisión humana queda registrada como 'editada' (D-16, mismo patrón que PanelAlta.tsx)", async () => {
+    const user = userEvent.setup();
+    // Paciente con NEWS2 en banda ALTA → la IA sugiere prioridad "urgent".
+    repo.guardar<Patient>({ resourceType: "Patient", id: "pac-riesgo", name: [{ text: "Paciente de Riesgo" }], birthDate: "1945-01-01" });
+    const pid = "Patient/pac-riesgo";
+    const ahoraIso = new Date().toISOString();
+    const obsFR: Observation = {
+      resourceType: "Observation", id: "obs-fr", status: "final",
+      code: { coding: [{ system: "http://loinc.org", code: "9279-1" }], text: "Frecuencia respiratoria" },
+      subject: { reference: pid }, effectiveDateTime: ahoraIso, valueQuantity: { value: 8, unit: "rpm" },
+    };
+    const obsSpo2: Observation = {
+      resourceType: "Observation", id: "obs-spo2", status: "final",
+      code: { coding: [{ system: "http://loinc.org", code: "59408-5" }], text: "Saturación O₂" },
+      subject: { reference: pid }, effectiveDateTime: ahoraIso, valueQuantity: { value: 88, unit: "%" },
+    };
+    const obsAcvpu: Observation = {
+      resourceType: "Observation", id: "obs-acvpu", status: "final",
+      code: { text: "Nivel de consciencia (ACVPU)" },
+      subject: { reference: pid }, effectiveDateTime: ahoraIso, note: [{ text: "V", time: ahoraIso }],
+    };
+    [obsFR, obsSpo2, obsAcvpu].forEach((o) => repo.guardar(o));
+
+    render(<CrearPanel ctx={ctxCardio} />);
+    await user.selectOptions(screen.getAllByRole("combobox")[1], "pac-riesgo");
+    await user.selectOptions(screen.getAllByRole("combobox")[2], "traumatologia");
+    await user.type(screen.getByPlaceholderText(/Qué necesitas del otro especialista/), "Deterioro agudo, valorar ingreso conjunto por favor");
+    // La IA sugiere "urgent" (NEWS2 alta); el selector de prioridad se deja en
+    // su valor por defecto "routine" → la firma NO acepta la sugerencia.
+    expect(screen.getByText(/Prioridad sugerida por IA:/).textContent).toContain("urgente");
+    await user.click(screen.getByText("✓ Firmar y enviar interconsulta"));
+
+    const sr = repo.buscar<ServiceRequest>("ServiceRequest", (s) => s.subject.reference === pid)[0];
+    const tarea = repo.buscar<Task>("Task", (t) => t.for?.reference === pid)[0];
+    expect(sr.priority).toBe("routine"); // se firmó SIN aceptar la sugerencia
+    expect(leerExt(sr, EXT.DECISION_HUMANA)).toBe("editada");
+
+    const auditoriaCreacion = repo.buscar<AuditEvent>("AuditEvent", (a) => a.purposeOfEvent?.[0]?.text === "interconsulta");
+    expect(auditoriaCreacion.some((a) => a.entity?.[0]?.what?.reference === `ServiceRequest/${sr.id}`)).toBe(true);
+    expect(auditoriaCreacion.some((a) => a.entity?.[0]?.what?.reference === `Task/${tarea.id}`)).toBe(true);
   });
 });
 

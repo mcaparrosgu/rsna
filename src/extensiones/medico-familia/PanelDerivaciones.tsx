@@ -84,7 +84,7 @@ function FormularioDerivacion({ ctx, pacientes }: { ctx: ContextoExtension; paci
     };
     ponerExt(sr, EXT.ORIGEN, via === "recomendacion-ia" ? "ia" : "humano");
     ctx.repo.guardar(sr);
-    ctx.auditoria.registrar("C", `Borrador de derivación creado (vía ${via}) a ${especialidad}`, sr);
+    ctx.auditoria.registrar("C", `Borrador de derivación creado (vía ${via}) a ${especialidad}`, sr, "priorizacion-derivacion");
     setEspecialidad("");
     setMotivo("");
   }
@@ -251,7 +251,7 @@ function TarjetaBorrador({ ctx, sr }: { ctx: ContextoExtension; sr: ServiceReque
           {Object.entries(ETIQUETA_PRIORIDAD).map(([v, e]) => <option key={v} value={v}>{e}</option>)}
         </select>
         <button className="primario" onClick={firmar}>✓ Firmar y enviar derivación</button>
-        <button onClick={() => { sr.status = "revoked"; ctx.repo.guardar(sr); ctx.auditoria.registrar("U", "Borrador de derivación descartado", sr); }}>Descartar</button>
+        <button onClick={() => { sr.status = "revoked"; ctx.repo.guardar(sr); ctx.auditoria.registrar("U", "Borrador de derivación descartado", sr, "priorizacion-derivacion"); }}>Descartar</button>
       </div>
       <p className="nota-pie">La sugerencia es explicable y rechazable; la prioridad la firma el médico (AI Act art. 14 · alto riesgo — ver supervision-normativas/).</p>
     </Tarjeta>

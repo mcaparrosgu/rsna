@@ -296,6 +296,12 @@ function TarjetasCDSS({ ctx, paciente }: { ctx: ContextoExtension; paciente: Pat
 
 export function proponerAccion(ctx: ContextoExtension, paciente: Patient, a: DeteccionAccion) {
   const pacienteRef = refDe("Patient", paciente.id, nombreDe(paciente));
+  const descripcion = `Propuesta creada desde scribe: ${a.tipo} — ${a.detalle}`;
+  // HUECOS AUD-1/AUD-2: cada propuesta detectada por el scribe (hasta 4 por
+  // consulta: derivación, cita, documento, tarea a otro rol) es un recurso
+  // distinto y necesita SU PROPIO AuditEvent enlazado por entity.what — antes
+  // se emitía un único registrar(..., undefined, ...) que no referenciaba
+  // ningún recurso concreto.
   if (a.tipo === "derivacion") {
     const sr: ServiceRequest = {
       resourceType: "ServiceRequest",
@@ -311,6 +317,7 @@ export function proponerAccion(ctx: ContextoExtension, paciente: Patient, a: Det
     ponerExt(sr, EXT.ORIGEN, "ia");
     ctx.repo.guardar(sr);
     ctx.eventos.publicar("derivacion.propuesta", sr.id);
+    ctx.auditoria.auditarCreacionMultiple([{ recurso: sr, descripcion }], "accion-detectada-en-consulta");
   } else if (a.tipo === "cita") {
     const ap: Appointment = {
       resourceType: "Appointment",
@@ -321,6 +328,7 @@ export function proponerAccion(ctx: ContextoExtension, paciente: Patient, a: Det
     };
     ponerExt(ap, EXT.ORIGEN, "ia");
     ctx.repo.guardar(ap);
+    ctx.auditoria.auditarCreacionMultiple([{ recurso: ap, descripcion }], "accion-detectada-en-consulta");
   } else if (a.tipo === "documento") {
     const esJustificante = /justificante/i.test(a.detalle);
     const doc: DocumentReference = {
@@ -335,6 +343,7 @@ export function proponerAccion(ctx: ContextoExtension, paciente: Patient, a: Det
     };
     ponerExt(doc, EXT.ORIGEN, "ia");
     ctx.repo.guardar(doc);
+    ctx.auditoria.auditarCreacionMultiple([{ recurso: doc, descripcion }], "accion-detectada-en-consulta");
   } else {
     const rolDestino = /enfermer/i.test(a.detalle) ? "enfermeria" : "administracion";
     const t: Task = {
@@ -352,6 +361,6 @@ export function proponerAccion(ctx: ContextoExtension, paciente: Patient, a: Det
     ponerExt(t, EXT.ORIGEN, "ia");
     ctx.repo.guardar(t);
     ctx.eventos.publicar("tarea.creada", t.id);
+    ctx.auditoria.auditarCreacionMultiple([{ recurso: t, descripcion }], "accion-detectada-en-consulta");
   }
-  ctx.auditoria.registrar("C", `Propuesta creada desde scribe: ${a.tipo} — ${a.detalle}`, undefined, "accion-detectada-en-consulta");
 }

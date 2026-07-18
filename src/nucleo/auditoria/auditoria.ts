@@ -14,8 +14,8 @@ export class Auditoria {
   registrar(
     accion: AuditEvent["action"],
     descripcion: string,
-    sobre?: RecursoRSNA,
-    proposito?: string
+    sobre: RecursoRSNA | undefined,
+    proposito: string
   ): AuditEvent {
     const s = this.auth.sesion;
     const evento: AuditEvent = {
@@ -30,8 +30,22 @@ export class Auditoria {
         name: s ? `${s.nombre} (${s.rol})` : "sistema",
       }],
       entity: sobre ? [{ what: ref(sobre), description: descripcion }] : [{ description: descripcion }],
-      purposeOfEvent: proposito ? [{ text: proposito }] : undefined,
+      purposeOfEvent: [{ text: proposito }],
     };
     return this.repo.guardar(evento);
+  }
+
+  /**
+   * Cuando UNA sola acción del profesional crea VARIOS recursos con
+   * `ORIGEN=ia` (HUECOS AUD-1/2/4): un `AuditEvent` por recurso, cada uno
+   * enlazado por `entity.what` — nunca un único evento genérico con `sobre`
+   * indefinido, que rompe la trazabilidad de qué recurso concreto nació de
+   * qué acción.
+   */
+  auditarCreacionMultiple(
+    recursos: { recurso: RecursoRSNA; descripcion: string }[],
+    proposito: string
+  ): AuditEvent[] {
+    return recursos.map(({ recurso, descripcion }) => this.registrar("C", descripcion, recurso, proposito));
   }
 }

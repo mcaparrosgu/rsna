@@ -45,7 +45,7 @@ export async function cargarExtensionesDeRol(rol: RolRSNA, ctx: ContextoExtensio
       const montada: ExtensionMontada = modulo.registrar(ctx);
       resultado.paneles.push(...montada.paneles);
       resultado.cargadas.push(manifiesto);
-      ctx.auditoria.registrar("E", `Extensión cargada: ${manifiesto.id} v${manifiesto.version} (rol ${rol})`);
+      ctx.auditoria.registrar("E", `Extensión cargada: ${manifiesto.id} v${manifiesto.version} (rol ${rol})`, undefined, "carga-extension");
     } catch (e) {
       resultado.errores.push({ id: manifiesto.id, motivo: e instanceof Error ? e.message : "error de carga" });
     }
