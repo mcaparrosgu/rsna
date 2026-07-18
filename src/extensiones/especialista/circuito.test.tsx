@@ -23,6 +23,10 @@ import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
 import { leerExt } from "../../nucleo/fhir/utilidades";
 import { normalizarEspecialidad } from "../../nucleo/fhir/especialidades";
 import { crearPanelEspecialista } from "./PanelEspecialista";
+import { crearFiltroPacientesRelacionados } from "./relacion";
+import { crearPanelPacientes } from "../../nucleo/ui/hospital/PanelPacientes";
+import { crearPanelAlta } from "../../nucleo/ui/hospital/PanelAlta";
+import type { Location, Encounter } from "../../nucleo/fhir/tipos";
 
 async function construirCtx(practitionerId: string, repo?: Repositorio): Promise<ContextoExtension> {
   const r = repo ?? new Repositorio();
@@ -174,6 +178,76 @@ describe("Extensión Especialista — circuito de interconsulta (pendiente → r
     const auditoriaCreacion = repo.buscar<AuditEvent>("AuditEvent", (a) => a.purposeOfEvent?.[0]?.text === "interconsulta");
     expect(auditoriaCreacion.some((a) => a.entity?.[0]?.what?.reference === `ServiceRequest/${sr.id}`)).toBe(true);
     expect(auditoriaCreacion.some((a) => a.entity?.[0]?.what?.reference === `Task/${tarea.id}`)).toBe(true);
+  });
+});
+
+describe("Extensión Especialista — filtro de relación paciente-profesional aplicado a PanelPacientes y PanelAlta (GAP-E, D-37)", () => {
+  let repo: Repositorio;
+  let ctxCardio: ContextoExtension;
+
+  beforeEach(async () => {
+    ctxCardio = await construirCtx("prof-cardio");
+    repo = ctxCardio.repo;
+    sembrar(repo);
+
+    repo.guardar<Location>({ resourceType: "Location", id: "planta-esp", status: "active", name: "Planta Esp.", physicalType: { text: "wa" } });
+
+    // Paciente CON relación: interconsulta pendiente dirigida a cardiología.
+    repo.guardar<Patient>({ resourceType: "Patient", id: "pac-relacionado", name: [{ text: "Paciente Relacionado" }] });
+    repo.guardar<Location>({ resourceType: "Location", id: "cama-1", status: "active", name: "Cama 1", physicalType: { text: "bd" }, partOf: { reference: "Location/planta-esp" } });
+    repo.guardar<Encounter>({
+      resourceType: "Encounter", id: "enc-relacionado", status: "in-progress",
+      class: { code: "IMP" }, subject: { reference: "Patient/pac-relacionado", display: "Paciente Relacionado" },
+      period: { start: new Date().toISOString() }, location: [{ location: { reference: "Location/cama-1" } }],
+    });
+    repo.guardar<Task>({
+      resourceType: "Task", id: "ic-relacion", status: "requested", intent: "order",
+      code: { text: CODIGOS_TAREA.INTERCONSULTA }, businessStatus: { text: "pendiente" },
+      for: { reference: "Patient/pac-relacionado" }, owner: { display: "cardiologia" },
+      requester: { reference: "Practitioner/prof-trauma" }, authoredOn: new Date().toISOString(),
+    });
+
+    // Paciente SIN relación: ingresado, pero ninguna interconsulta con este profesional.
+    repo.guardar<Patient>({ resourceType: "Patient", id: "pac-no-relacionado", name: [{ text: "Paciente Sin Relación" }] });
+    repo.guardar<Location>({ resourceType: "Location", id: "cama-2", status: "active", name: "Cama 2", physicalType: { text: "bd" }, partOf: { reference: "Location/planta-esp" } });
+    repo.guardar<Encounter>({
+      resourceType: "Encounter", id: "enc-no-relacionado", status: "in-progress",
+      class: { code: "IMP" }, subject: { reference: "Patient/pac-no-relacionado", display: "Paciente Sin Relación" },
+      period: { start: new Date().toISOString() }, location: [{ location: { reference: "Location/cama-2" } }],
+    });
+    // Un borrador de informe de alta pendiente de firma, del paciente SIN relación.
+    repo.guardar<DocumentReference>({
+      resourceType: "DocumentReference", id: "alta-ajena", status: "current", docStatus: "preliminary",
+      type: { text: "Informe de alta" }, subject: { reference: "Patient/pac-no-relacionado", display: "Paciente Sin Relación" },
+      date: new Date().toISOString(), description: "Cama 2 · Paciente Sin Relación · Encounter/enc-no-relacionado",
+      content: [{ attachment: { contentType: "text/plain" } }],
+    });
+  });
+
+  it("PanelPacientes: sin relación clínica declarada, el paciente NO aparece en el selector ni en el dashboard", () => {
+    const filtro = crearFiltroPacientesRelacionados(ctxCardio);
+    const PanelPacientes = crearPanelPacientes(ctxCardio, filtro);
+    render(<PanelPacientes />);
+
+    expect(screen.getAllByText(/Paciente Relacionado/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Paciente Sin Relación/)).not.toBeInTheDocument();
+  });
+
+  it("PanelAlta: el borrador de un paciente sin relación NO aparece pendiente de firma, aunque exista en el repositorio", () => {
+    const filtro = crearFiltroPacientesRelacionados(ctxCardio);
+    const PanelAlta = crearPanelAlta(ctxCardio, filtro);
+    render(<PanelAlta />);
+
+    expect(screen.queryByText(/Paciente Sin Relación/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Firmar alta/ })).not.toBeInTheDocument();
+  });
+
+  it("SIN filtro (medicina-interna): ambos pacientes son visibles — el internista cubre la planta entera", () => {
+    const PanelPacientes = crearPanelPacientes(ctxCardio); // sin filtroRelacion
+    render(<PanelPacientes />);
+
+    expect(screen.getAllByText(/Paciente Relacionado/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Paciente Sin Relación/).length).toBeGreaterThan(0);
   });
 });
 

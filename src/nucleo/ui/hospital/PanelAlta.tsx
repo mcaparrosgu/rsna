@@ -19,7 +19,7 @@
 import { useState } from "react";
 import type { ContextoExtension } from "../../extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../componentes";
-import type { Condition, DocumentReference, Encounter, MedicationRequest, Task } from "../../fhir/tipos";
+import type { Condition, DocumentReference, Encounter, MedicationRequest, Patient, Task } from "../../fhir/tipos";
 import { CODIGOS_TAREA, EXT } from "../../fhir/tipos";
 import { ahora, edad, fechaHora, idDeReferencia, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../fhir/utilidades";
 import { ingresosDePlanta, observacionesDe } from "../../fhir/planta";
@@ -27,21 +27,37 @@ import { riesgoDeIngreso } from "./riesgo";
 
 const TIPO_DOC = "Informe de alta";
 
-export function crearPanelAlta(ctx: ContextoExtension) {
+/**
+ * GAP-E (D-37): mismo filtro opcional de relación paciente–profesional que
+ * PanelPacientes.tsx — sin él (medicina-interna), toda la planta; con él
+ * (especialista), solo los pacientes con los que hay relación declarada.
+ */
+export function crearPanelAlta(ctx: ContextoExtension, filtroRelacion?: (paciente: Patient) => boolean) {
   return function PanelAlta() {
     useCambiosRepositorio(ctx.repo);
-    const ingresos = ingresosDePlanta(ctx.repo).filter((i) => i.paciente);
+    const ingresos = ingresosDePlanta(ctx.repo)
+      .filter((i) => i.paciente)
+      .filter((i) => !filtroRelacion || filtroRelacion(i.paciente));
     const [pacienteId, setPacienteId] = useState(ingresos[0]?.paciente.id ?? "");
     const ingreso = ingresos.find((i) => i.paciente.id === pacienteId) ?? ingresos[0];
 
+    // El filtro también se aplica aquí, no solo al selector de arriba: sin
+    // esto, un profesional sin relación con el paciente podía saltarse el
+    // selector y firmar igualmente desde la lista de borradores pendientes.
+    function relacionado(d: DocumentReference): boolean {
+      if (!filtroRelacion) return true;
+      const pacienteId = idDeReferencia(d.subject);
+      const paciente = pacienteId ? ctx.repo.leer<Patient>("Patient", pacienteId) : undefined;
+      return Boolean(paciente && filtroRelacion(paciente));
+    }
     const borradores = ctx.repo.buscar<DocumentReference>(
       "DocumentReference",
       (d) => d.type?.text === TIPO_DOC && d.docStatus === "preliminary" && d.status === "current"
-    );
+    ).filter(relacionado);
     const firmados = ctx.repo.buscar<DocumentReference>(
       "DocumentReference",
       (d) => d.type?.text === TIPO_DOC && d.docStatus === "final"
-    ).slice(0, 5);
+    ).filter(relacionado).slice(0, 5);
     const [editado, setEditado] = useState<Record<string, boolean>>({});
 
     function generarBorrador() {

@@ -16,15 +16,23 @@
 import { useState } from "react";
 import type { ContextoExtension } from "../../extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../componentes";
-import type { Condition, DocumentReference, Flag, MedicationRequest, Task } from "../../fhir/tipos";
+import type { Condition, DocumentReference, Flag, MedicationRequest, Patient, Task } from "../../fhir/tipos";
 import { edad, fechaCorta, fechaHora, nombreDe } from "../../fhir/utilidades";
 import { ingresosDePlanta, observacionesDe, type IngresoDePlanta } from "../../fhir/planta";
 import { riesgoDeIngreso } from "./riesgo";
 
-export function crearPanelPacientes(ctx: ContextoExtension) {
+/**
+ * GAP-E (D-37): filtro OPCIONAL de relación paciente–profesional. Sin filtro
+ * (medicina-interna: cubre la planta entera, y eso es correcto), se ven todos
+ * los ingresos. Con filtro (especialista: solo pacientes con interconsulta
+ * suya), solo pasan los que devuelven true.
+ */
+export function crearPanelPacientes(ctx: ContextoExtension, filtroRelacion?: (paciente: Patient) => boolean) {
   return function PanelPacientes() {
     useCambiosRepositorio(ctx.repo);
-    const ingresos = ingresosDePlanta(ctx.repo).filter((i) => i.paciente);
+    const ingresos = ingresosDePlanta(ctx.repo)
+      .filter((i) => i.paciente)
+      .filter((i) => !filtroRelacion || filtroRelacion(i.paciente));
     const [pacienteId, setPacienteId] = useState(ingresos[0]?.paciente.id ?? "");
     const ingreso = ingresos.find((i) => i.paciente.id === pacienteId) ?? ingresos[0];
 
