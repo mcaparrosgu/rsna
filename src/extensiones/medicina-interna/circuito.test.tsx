@@ -16,6 +16,7 @@ import { BusDeEventos } from "../../nucleo/eventos/bus";
 import { pasarelaIA } from "../../nucleo/ia/pasarela";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import type { AuditEvent, Condition, DocumentReference, Encounter, Location, MedicationRequest, Patient, Task } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA } from "../../nucleo/fhir/tipos";
 import { EXT } from "../../nucleo/fhir/tipos";
 import { leerExt, ponerExt } from "../../nucleo/fhir/utilidades";
 import { crearPanelAlta } from "../../nucleo/ui/hospital/PanelAlta";
@@ -146,7 +147,7 @@ describe("Extensión Medicina interna — circuito completo (informe de alta, B-
     expect(ingreso.period?.end).toBeTruthy();
 
     // Aviso trazable a primaria (Task G-9), urgente porque el riesgo era ALTO.
-    const aviso = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "informe-alta")[0];
+    const aviso = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.INFORME_ALTA)[0];
     expect(aviso).toBeDefined();
     expect(aviso.owner?.display).toBe("medico-familia");
     expect(aviso.priority).toBe("urgent");
@@ -172,7 +173,7 @@ describe("Extensión Medicina interna — circuito completo (informe de alta, B-
 
     expect(ctx.repo.buscar<DocumentReference>("DocumentReference", (d) => d.type?.text === "Informe de alta" && d.status === "current")).toHaveLength(0);
     expect(ctx.repo.leer<Encounter>("Encounter", "ing-mi")!.status).toBe("in-progress"); // el ingreso sigue abierto
-    expect(ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "informe-alta")).toHaveLength(0);
+    expect(ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.INFORME_ALTA)).toHaveLength(0);
     expect(ctx.repo.buscar<AuditEvent>("AuditEvent").find((a) => a.entity?.[0]?.description?.includes("descartado"))).toBeDefined();
   });
 

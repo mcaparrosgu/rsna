@@ -10,7 +10,7 @@ import { useState } from "react";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
 import type { Condition, DocumentReference, MedicationRequest, Observation, Patient, ServiceRequest, Task } from "../../nucleo/fhir/tipos";
-import { EXT } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
 import { ahora, edad, fechaCorta, idDeReferencia, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
 
 const ETIQUETA_PRIORIDAD: Record<string, string> = {
@@ -204,7 +204,7 @@ function TarjetaBorrador({ ctx, sr }: { ctx: ContextoExtension; sr: ServiceReque
       status: "in-progress",
       intent: "order",
       priority: sr.priority,
-      code: { text: "seguimiento-derivacion" },
+      code: { text: CODIGOS_TAREA.SEGUIMIENTO_DERIVACION },
       businessStatus: { text: "enviada al hospital" },
       description: `Seguimiento de la derivación de ${sr.subject.display} a ${sr.code?.text}`,
       for: sr.subject,
@@ -264,7 +264,7 @@ function TarjetaEnLista({ ctx, sr }: { ctx: ContextoExtension; sr: ServiceReques
   // AP-13 · Fase de tramitación visible para el médico (fin del "lanzar y olvidar").
   const seguimiento = ctx.repo.buscar<Task>(
     "Task",
-    (t) => t.code?.text === "seguimiento-derivacion" && t.focus?.reference === `ServiceRequest/${sr.id}`
+    (t) => t.code?.text === CODIGOS_TAREA.SEGUIMIENTO_DERIVACION && t.focus?.reference === `ServiceRequest/${sr.id}`
   )[0];
   const [repriorizando, setRepriorizando] = useState(false);
   const [nuevaPrioridad, setNuevaPrioridad] = useState(sr.priority ?? "routine");

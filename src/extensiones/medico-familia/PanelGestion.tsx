@@ -10,7 +10,7 @@ import { useState } from "react";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
 import type { Appointment, Communication, Consent, Encounter, Observation, Patient, Task } from "../../nucleo/fhir/tipos";
-import { EXT } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
 import { ahora, fechaCorta, fechaHora, idDeReferencia, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
 
 export function crearPanelGestion(ctx: ContextoExtension) {
@@ -74,9 +74,21 @@ function Citas({ ctx }: { ctx: ContextoExtension }) {
 }
 
 // ---------- f.4 · Tareas enrutadas ----------
+// Pertenencia DECLARADA (no exclusión, INFORME_CALIDAD.md §1.2.a): esta bandeja
+// muestra (a) las peticiones genéricas que ESTE médico envió a otro rol desde el
+// scribe (CODIGOS_TAREA.PETICION_ROL, filtradas por requester = sesión) y
+// (b) los avisos de informe de alta dirigidos a medicina de familia
+// (owner.display === "medico-familia"). Antes filtraba por exclusión de tres
+// códigos, así que cualquier código nuevo (alerta-news2, relevo-turno,
+// interconsulta…) se colaba aquí sin pertenecer a este rol.
 
 function Tareas({ ctx }: { ctx: ContextoExtension }) {
-  const tareas = ctx.repo.buscar<Task>("Task", (t) => t.code?.text !== "alerta-rpm" && t.code?.text !== "seguimiento-derivacion" && t.code?.text !== "tarea-personal");
+  const tareas = ctx.repo.buscar<Task>(
+    "Task",
+    (t) =>
+      (t.code?.text === CODIGOS_TAREA.PETICION_ROL && t.requester?.reference === `Practitioner/${ctx.sesion.practitionerId}`) ||
+      (t.code?.text === CODIGOS_TAREA.INFORME_ALTA && t.owner?.display === "medico-familia")
+  );
   if (!tareas.length) return <Tarjeta><p>Sin tareas enrutadas.</p></Tarjeta>;
   return (
     <Tarjeta>

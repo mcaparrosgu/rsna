@@ -9,7 +9,7 @@ import type {
   Observation, Encounter, Consent, Flag, Appointment, Task, ServiceRequest,
 } from "../fhir/tipos";
 import { ahora, ponerExt } from "../fhir/utilidades";
-import { EXT } from "../fhir/tipos";
+import { CODIGOS_TAREA, EXT } from "../fhir/tipos";
 
 function haceDias(d: number): string {
   return new Date(Date.now() - d * 24 * 3600 * 1000).toISOString();
@@ -311,7 +311,7 @@ export function sembrar(repo: Repositorio): void {
   repo.guardar({
     resourceType: "Task", id: "seg-demo-1", status: "in-progress", intent: "order",
     priority: "asap",
-    code: { text: "seguimiento-derivacion" },
+    code: { text: CODIGOS_TAREA.SEGUIMIENTO_DERIVACION },
     businessStatus: { text: "enviada al hospital" },
     description: "Seguimiento de la derivación de Antoni Pujol Serra a Cardiología",
     for: { reference: "Patient/pac-2", display: "Antoni Pujol Serra" },
@@ -491,7 +491,7 @@ export function sembrar(repo: Repositorio): void {
   repo.guardar<Task>({
     resourceType: "Task", id: "rel-demo-1", status: "requested", intent: "order",
     priority: "urgent",
-    code: { text: "relevo-turno" },
+    code: { text: CODIGOS_TAREA.RELEVO_TURNO },
     description: "Control de temperatura cada 4 h y avisar si >38,5 °C (antibiótico iv desde ayer)",
     for: { reference: "Patient/pac-h3", display: "Ramon Costa Bru" },
     requester: { display: "Turno de noche (Enf. saliente)" },
@@ -541,7 +541,7 @@ export function sembrar(repo: Repositorio): void {
     repo.guardar<Task>({
       resourceType: "Task", id: `t-${ic.id}`, status: "requested", intent: "order",
       priority: ic.prioridad,
-      code: { text: "interconsulta" },
+      code: { text: CODIGOS_TAREA.INTERCONSULTA },
       businessStatus: { text: "pendiente" },
       description: `Interconsulta a ${ic.destino} · ${ic.pacNombre}`,
       for: { reference: ic.pacRef, display: ic.pacNombre },
@@ -569,7 +569,7 @@ export function sembrar(repo: Repositorio): void {
     repo.guardar<Task>({
       resourceType: "Task", id: t.id, status: "requested", intent: "order",
       priority: t.importante ? "urgent" : "routine",
-      code: { text: "tarea-personal" },
+      code: { text: CODIGOS_TAREA.TAREA_PERSONAL },
       description: t.texto,
       owner: { reference: `Practitioner/${t.quien}`, display: t.nombre },
       authoredOn: ahora(),

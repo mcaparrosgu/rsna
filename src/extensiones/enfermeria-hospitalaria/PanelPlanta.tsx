@@ -15,7 +15,7 @@ import { useState } from "react";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
 import type { DetectedIssue, Encounter, Location, Observation, Patient, Task } from "../../nucleo/fhir/tipos";
-import { EXT } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
 import { ahora, edad, fechaHora, idDeReferencia, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
 import { ingresosDePlanta as ingresosDePlantaNucleo, observacionesDe as observacionesDeNucleo } from "../../nucleo/fhir/planta";
 
@@ -79,7 +79,7 @@ function TarjetaCama({ ctx, cama, paciente }: { ctx: ContextoExtension; cama: Lo
   const news = ctx.ia.calcularNEWS2(obs);
   const alertaAbierta = ctx.repo.buscar<Task>(
     "Task",
-    (t) => t.code?.text === "alerta-news2" && t.for?.reference === `Patient/${paciente.id}` && t.status === "requested"
+    (t) => t.code?.text === CODIGOS_TAREA.ALERTA_NEWS2 && t.for?.reference === `Patient/${paciente.id}` && t.status === "requested"
   ).length > 0;
 
   return (
@@ -172,7 +172,7 @@ function RegistroConstantes({ ctx, ingresos }: { ctx: ContextoExtension; ingreso
 
     const yaAbierta = ctx.repo.buscar<Task>(
       "Task",
-      (t) => t.code?.text === "alerta-news2" && t.for?.reference === `Patient/${paciente.id}` && t.status === "requested"
+      (t) => t.code?.text === CODIGOS_TAREA.ALERTA_NEWS2 && t.for?.reference === `Patient/${paciente.id}` && t.status === "requested"
     ).length > 0;
     if (news.banda !== "baja" && !yaAbierta) {
       const issue: DetectedIssue = {
@@ -186,7 +186,7 @@ function RegistroConstantes({ ctx, ingresos }: { ctx: ContextoExtension; ingreso
       const tarea: Task = {
         resourceType: "Task", id: nuevoId("tarea"), status: "requested", intent: "proposal",
         priority: news.banda === "alta" ? "stat" : "urgent",
-        code: { text: "alerta-news2" },
+        code: { text: CODIGOS_TAREA.ALERTA_NEWS2 },
         description: `Deterioro posible: NEWS2 ${news.total} (${news.banda}) — ${nombreDe(paciente)}`,
         for: pRef, owner: { display: "enfermeria-hospitalaria" },
         focus: refDe("DetectedIssue", issue.id), authoredOn: ahora(),
@@ -244,7 +244,7 @@ function RegistroConstantes({ ctx, ingresos }: { ctx: ContextoExtension; ingreso
 // ---------- Alertas NEWS2: validación humana (mismo circuito que la Ext. 2) ----------
 
 function AlertasNEWS2({ ctx }: { ctx: ContextoExtension }) {
-  const alertas = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "alerta-news2" && t.status === "requested");
+  const alertas = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.ALERTA_NEWS2 && t.status === "requested");
   const [intervencion, setIntervencion] = useState<Record<string, string>>({});
 
   function validar(t: Task, decision: "intervenir" | "descartar") {

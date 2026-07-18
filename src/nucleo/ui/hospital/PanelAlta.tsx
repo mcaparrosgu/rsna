@@ -20,7 +20,7 @@ import { useState } from "react";
 import type { ContextoExtension } from "../../extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../componentes";
 import type { Condition, DocumentReference, Encounter, MedicationRequest, Task } from "../../fhir/tipos";
-import { EXT } from "../../fhir/tipos";
+import { CODIGOS_TAREA, EXT } from "../../fhir/tipos";
 import { ahora, edad, fechaHora, idDeReferencia, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../fhir/utilidades";
 import { ingresosDePlanta, observacionesDe } from "../../fhir/planta";
 import { riesgoDeIngreso } from "./riesgo";
@@ -110,7 +110,7 @@ export function crearPanelAlta(ctx: ContextoExtension) {
       const aviso: Task = {
         resourceType: "Task", id: nuevoId("alta-ap"), status: "requested", intent: "order",
         priority: riesgoAlto ? "urgent" : "routine",
-        code: { text: "informe-alta" },
+        code: { text: CODIGOS_TAREA.INFORME_ALTA },
         description: `Informe de alta disponible de ${d.subject?.display ?? "paciente"}${riesgoAlto ? " — riesgo de reingreso ALTO: valorar contacto en 48-72 h" : ""}`,
         for: pacienteId ? refDe("Patient", pacienteId, d.subject?.display) : undefined,
         focus: refDe("DocumentReference", d.id, TIPO_DOC),

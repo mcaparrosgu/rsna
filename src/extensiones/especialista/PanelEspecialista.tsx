@@ -31,6 +31,7 @@ import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/
 import type {
   Condition, DocumentReference, MedicationRequest, Patient, PractitionerRole, ServiceRequest, Task,
 } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA } from "../../nucleo/fhir/tipos";
 import { ahora, edad, fechaHora, idDeReferencia, nombreDe, nuevoId, refDe } from "../../nucleo/fhir/utilidades";
 import { ESPECIALIDADES, etiquetaEspecialidad, normalizarEspecialidad } from "../../nucleo/fhir/especialidades";
 import { ingresosDePlanta, observacionesDe } from "../../nucleo/fhir/planta";
@@ -64,7 +65,7 @@ export function crearPanelEspecialista(ctx: ContextoExtension) {
     }
 
     // ---------- Bandeja: cola priorizada por urgencia y plazo (C-10) ----------
-    const tareas = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "interconsulta");
+    const tareas = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.INTERCONSULTA);
     const ordenar = (a: Task, b: Task) =>
       (a.priority === "urgent" ? 0 : 1) - (b.priority === "urgent" ? 0 : 1) ||
       (a.restriction?.period?.end ?? "").localeCompare(b.restriction?.period?.end ?? "");
@@ -273,7 +274,7 @@ function NuevaInterconsulta({ ctx, miEspecialidad }: { ctx: ContextoExtension; m
     const tarea: Task = {
       resourceType: "Task", id: nuevoId("t-ic"), status: "requested", intent: "order",
       priority: prioridad,
-      code: { text: "interconsulta" },
+      code: { text: CODIGOS_TAREA.INTERCONSULTA },
       businessStatus: { text: "pendiente" },
       description: `Interconsulta a ${destinoFinal} · ${nombreDe(paciente)}`,
       for: refDe("Patient", paciente.id, nombreDe(paciente)),

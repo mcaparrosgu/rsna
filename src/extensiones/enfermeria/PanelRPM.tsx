@@ -15,7 +15,7 @@ import { useState } from "react";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
 import type { Appointment, Communication, Consent, DetectedIssue, Encounter, Observation, Patient, Task } from "../../nucleo/fhir/tipos";
-import { EXT } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
 import { ahora, fechaCorta, fechaHora, idDeReferencia, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
 
 const METRICAS = [
@@ -98,7 +98,7 @@ function EntradaDatos({ ctx }: { ctx: ContextoExtension }) {
         status: "requested",
         intent: "proposal", // propuesta: la valida enfermería
         priority: evaluacion.nivel === "alerta" ? "urgent" : "routine",
-        code: { text: "alerta-rpm" },
+        code: { text: CODIGOS_TAREA.ALERTA_RPM },
         description: `${m.texto}: ${evaluacion.motivo}`,
         for: refDe("Patient", paciente.id, nombreDe(paciente)),
         owner: { display: "enfermeria" },
@@ -151,7 +151,7 @@ function EntradaDatos({ ctx }: { ctx: ContextoExtension }) {
 // ---------- f.2 · Gestión de alertas: validación humana + intervención ----------
 
 function Alertas({ ctx }: { ctx: ContextoExtension }) {
-  const alertas = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "alerta-rpm" && t.status === "requested");
+  const alertas = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.ALERTA_RPM && t.status === "requested");
   const [intervencion, setIntervencion] = useState<Record<string, string>>({});
 
   function validar(t: Task, decision: "intervenir" | "descartar") {
@@ -284,7 +284,7 @@ function NormalesCronicos({ ctx }: { ctx: ContextoExtension }) {
   const estables = pacientes.filter((p) => {
     const obs = ctx.repo.buscar<Observation>("Observation", (o) => o.subject.reference === `Patient/${p.id}` && Boolean(o.valueQuantity));
     if (!obs.length) return false;
-    const alertasAbiertas = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "alerta-rpm" && t.for?.reference === `Patient/${p.id}` && t.status === "requested");
+    const alertasAbiertas = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.ALERTA_RPM && t.for?.reference === `Patient/${p.id}` && t.status === "requested");
     if (alertasAbiertas.length) return false;
     const ev = ctx.ia.evaluarObservacion(obs[0], obs);
     return ev.nivel === "normal";

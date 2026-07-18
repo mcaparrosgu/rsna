@@ -7,6 +7,7 @@
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
 import type { Task } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA } from "../../nucleo/fhir/tipos";
 import { fechaCorta } from "../../nucleo/fhir/utilidades";
 
 export function crearPanelTareasEnfermeria(ctx: ContextoExtension) {
@@ -14,7 +15,7 @@ export function crearPanelTareasEnfermeria(ctx: ContextoExtension) {
     useCambiosRepositorio(ctx.repo);
     const tareas = ctx.repo.buscar<Task>(
       "Task",
-      (t) => t.owner?.display === "enfermeria" && t.code?.text !== "alerta-rpm" && t.code?.text !== "tarea-personal"
+      (t) => t.owner?.display === "enfermeria" && t.code?.text !== CODIGOS_TAREA.ALERTA_RPM && t.code?.text !== CODIGOS_TAREA.TAREA_PERSONAL
     );
 
     function completar(t: Task) {

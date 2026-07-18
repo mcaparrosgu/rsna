@@ -16,7 +16,7 @@
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
 import type { DocumentReference, ServiceRequest, Task } from "../../nucleo/fhir/tipos";
-import { EXT } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
 import { ahora, fechaCorta, idDeReferencia, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
 
 const ETIQUETA_PRIORIDAD: Record<string, string> = {
@@ -33,7 +33,7 @@ export const FASES = ["enviada al hospital", "confirmada por el hospital", "paci
 export function seguimientoDe(ctx: ContextoExtension, sr: ServiceRequest): Task | undefined {
   return ctx.repo.buscar<Task>(
     "Task",
-    (t) => t.code?.text === "seguimiento-derivacion" && t.focus?.reference === `ServiceRequest/${sr.id}`
+    (t) => t.code?.text === CODIGOS_TAREA.SEGUIMIENTO_DERIVACION && t.focus?.reference === `ServiceRequest/${sr.id}`
   )[0];
 }
 

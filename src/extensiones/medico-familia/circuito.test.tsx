@@ -18,10 +18,11 @@ import { Auditoria } from "../../nucleo/auditoria/auditoria";
 import { BusDeEventos } from "../../nucleo/eventos/bus";
 import { pasarelaIA } from "../../nucleo/ia/pasarela";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
-import type { ServiceRequest, AuditEvent, DocumentReference, Patient } from "../../nucleo/fhir/tipos";
-import { EXT } from "../../nucleo/fhir/tipos";
+import type { ServiceRequest, AuditEvent, DocumentReference, Patient, Task } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
 import { leerExt } from "../../nucleo/fhir/utilidades";
 import { crearPanelDerivaciones } from "./PanelDerivaciones";
+import { crearPanelGestion } from "./PanelGestion";
 
 async function construirCtx(): Promise<ContextoExtension> {
   const repo = new Repositorio();
@@ -165,5 +166,63 @@ describe("Extensión Médico de familia — circuito completo (derivación, A-06
     expect(
       auditorias.some((a) => a.entity?.[0]?.what?.reference === `ServiceRequest/${sr.id}` && a.entity[0].description?.includes("Re-priorización autorizada"))
     ).toBe(true);
+  });
+});
+
+describe("Extensión Médico de familia — PanelGestion.Tareas filtra por pertenencia declarada, no por exclusión (INFORME_CALIDAD.md §1.2.a)", () => {
+  let ctx: ContextoExtension;
+
+  beforeEach(async () => {
+    ctx = await construirCtx();
+    sembrarPaciente(ctx.repo);
+  });
+
+  it("NO muestra tareas de otros roles (alerta NEWS2, relevo de turno, interconsulta ajena) y SÍ muestra las suyas (petición a otro rol, informe de alta)", () => {
+    // Tareas que pertenecen a OTROS roles: con el filtro de EXCLUSIÓN anterior
+    // (t.code?.text !== "alerta-rpm" && !== "seguimiento-derivacion" && !== "tarea-personal")
+    // estas tres se colaban en la bandeja del médico de familia sin pertenecerle.
+    const alertaNews2: Task = {
+      resourceType: "Task", id: "fuga-news2", status: "requested", intent: "proposal",
+      code: { text: CODIGOS_TAREA.ALERTA_NEWS2 },
+      description: "FUGA: alerta NEWS2 de enfermería hospitalaria",
+      owner: { display: "enfermeria-hospitalaria" }, authoredOn: new Date().toISOString(),
+    };
+    const relevoTurno: Task = {
+      resourceType: "Task", id: "fuga-relevo", status: "requested", intent: "order",
+      code: { text: CODIGOS_TAREA.RELEVO_TURNO },
+      description: "FUGA: relevo de turno de planta",
+      owner: { display: "enfermeria-hospitalaria" }, authoredOn: new Date().toISOString(),
+    };
+    const interconsultaAjena: Task = {
+      resourceType: "Task", id: "fuga-ic", status: "requested", intent: "order",
+      code: { text: CODIGOS_TAREA.INTERCONSULTA },
+      description: "FUGA: interconsulta entre otros especialistas",
+      owner: { display: "cardiologia" },
+      requester: { reference: "Practitioner/prof-traumato", display: "Dr. Otro Especialista" },
+      authoredOn: new Date().toISOString(),
+    };
+    // Tareas que SÍ pertenecen a esta bandeja.
+    const peticionPropia: Task = {
+      resourceType: "Task", id: "propia-peticion", status: "requested", intent: "order",
+      code: { text: CODIGOS_TAREA.PETICION_ROL },
+      description: "Petición propia a enfermería desde el scribe",
+      owner: { display: "enfermeria" },
+      requester: { reference: `Practitioner/${ctx.sesion.practitionerId}`, display: ctx.sesion.nombre },
+      authoredOn: new Date().toISOString(),
+    };
+    const informeAltaPropio: Task = {
+      resourceType: "Task", id: "propia-alta", status: "requested", intent: "order",
+      code: { text: CODIGOS_TAREA.INFORME_ALTA },
+      description: "Aviso de informe de alta para medicina de familia",
+      owner: { display: "medico-familia" }, authoredOn: new Date().toISOString(),
+    };
+    [alertaNews2, relevoTurno, interconsultaAjena, peticionPropia, informeAltaPropio].forEach((t) => ctx.repo.guardar(t));
+
+    const PanelGestion = crearPanelGestion(ctx);
+    render(<PanelGestion />);
+
+    expect(screen.queryByText(/FUGA:/)).not.toBeInTheDocument();
+    expect(screen.getByText("Petición propia a enfermería desde el scribe")).toBeInTheDocument();
+    expect(screen.getByText("Aviso de informe de alta para medicina de familia")).toBeInTheDocument();
   });
 });

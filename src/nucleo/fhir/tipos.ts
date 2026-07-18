@@ -75,6 +75,30 @@ export const EXT = {
   CLAVE_REGLA: "https://rsna.example/fhir/ext/clave-regla", // identifica de forma estable la regla CDSS que generó el aviso
 } as const;
 
+/**
+ * Discriminador tipado de `Task.code.text` (INFORME_CALIDAD.md §1.2.a): antes,
+ * cada productor escribía la cadena a mano y cada bandeja filtraba por lista de
+ * EXCLUSIÓN ("todo menos X, Y, Z"), así que un código nuevo se colaba en
+ * bandejas ajenas por defecto. Con esta constante, cada bandeja declara los
+ * códigos que le pertenecen (INCLUSIÓN), igual que ya hacían
+ * `enfermeria/PanelTareas.tsx` (owner) y `nucleo/ui/PanelInicio.tsx` (owner).
+ * NOTA: "aviso-cdss" NO está aquí porque es código de `DetectedIssue`, no de
+ * `Task` (discriminador de otro recurso, aunque comparta la idea).
+ */
+export const CODIGOS_TAREA = {
+  ALERTA_RPM: "alerta-rpm",
+  ALERTA_NEWS2: "alerta-news2",
+  RELEVO_TURNO: "relevo-turno",
+  SEGUIMIENTO_DERIVACION: "seguimiento-derivacion",
+  TAREA_PERSONAL: "tarea-personal",
+  INFORME_ALTA: "informe-alta",
+  INTERCONSULTA: "interconsulta",
+  // Petición genérica del scribe a otro rol (medico-familia/PanelConsulta.tsx,
+  // función proponerAccion): antes se creaba sin código; sin código no hay
+  // forma declarativa de saber a qué bandeja pertenece.
+  PETICION_ROL: "peticion-a-rol",
+} as const;
+
 // ---------- Base de todo recurso ----------
 
 export interface Resource {

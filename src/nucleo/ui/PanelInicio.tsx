@@ -21,6 +21,7 @@ import { useState } from "react";
 import type { ContextoExtension } from "../extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "./componentes";
 import type { Appointment, Patient, Task } from "../fhir/tipos";
+import { CODIGOS_TAREA } from "../fhir/tipos";
 import { ahora, fechaCorta, idDeReferencia, nuevoId, refDe } from "../fhir/utilidades";
 
 const DIAS_SEMANA = ["L", "M", "X", "J", "V", "S", "D"];
@@ -160,7 +161,7 @@ function BloqueTareas({ ctx, titulo, importante }: { ctx: ContextoExtension; tit
   const tareas = ctx.repo.buscar<Task>(
     "Task",
     (t) =>
-      t.code?.text === "tarea-personal" &&
+      t.code?.text === CODIGOS_TAREA.TAREA_PERSONAL &&
       t.owner?.reference === `Practitioner/${ctx.sesion.practitionerId}` &&
       (importante ? t.priority === "urgent" || t.priority === "asap" || t.priority === "stat" : (t.priority ?? "routine") === "routine")
   ).sort((a, b) => (a.restriction?.period?.end ?? "9999").localeCompare(b.restriction?.period?.end ?? "9999"));
@@ -173,7 +174,7 @@ function BloqueTareas({ ctx, titulo, importante }: { ctx: ContextoExtension; tit
       status: "requested",
       intent: "order",
       priority: importante ? "urgent" : "routine",
-      code: { text: "tarea-personal" },
+      code: { text: CODIGOS_TAREA.TAREA_PERSONAL },
       description: texto.trim(),
       owner: refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre),
       authoredOn: ahora(),

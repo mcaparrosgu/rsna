@@ -18,6 +18,7 @@ import { BusDeEventos } from "../../nucleo/eventos/bus";
 import { pasarelaIA } from "../../nucleo/ia/pasarela";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import type { AuditEvent, Patient, ServiceRequest, Task } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA } from "../../nucleo/fhir/tipos";
 import { crearPanelTramitacion, seguimientoDe } from "./PanelTramitacion";
 import { crearPanelRetorno } from "./PanelRetorno";
 
@@ -57,7 +58,7 @@ function sembrarDerivacionFirmada(repo: Repositorio, opts: { conVolante: boolean
   repo.guardar(sr);
   const seguimiento: Task = {
     resourceType: "Task", id: "seg-ap13", status: "in-progress", intent: "order", priority: sr.priority,
-    code: { text: "seguimiento-derivacion" },
+    code: { text: CODIGOS_TAREA.SEGUIMIENTO_DERIVACION },
     businessStatus: { text: "enviada al hospital" },
     description: "Seguimiento de la derivación", for: sr.subject,
     focus: { reference: "ServiceRequest/der-ap13" }, authoredOn: new Date().toISOString(),

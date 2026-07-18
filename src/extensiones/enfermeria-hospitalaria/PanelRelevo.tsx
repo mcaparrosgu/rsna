@@ -16,7 +16,7 @@ import { useState } from "react";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
 import type { Condition, DocumentReference, Patient, Task } from "../../nucleo/fhir/tipos";
-import { EXT } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
 import { ahora, fechaHora, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
 import { ingresosDePlanta, observacionesDe } from "./PanelPlanta";
 
@@ -42,7 +42,7 @@ function Relevos({ ctx }: { ctx: ContextoExtension }) {
 
   const relevos = ctx.repo.buscar<Task>(
     "Task",
-    (t) => t.code?.text === "relevo-turno" && t.owner?.display === "enfermeria-hospitalaria"
+    (t) => t.code?.text === CODIGOS_TAREA.RELEVO_TURNO && t.owner?.display === "enfermeria-hospitalaria"
   ).sort((a, b) => (a.status === "completed" ? 1 : 0) - (b.status === "completed" ? 1 : 0));
 
   function crear() {
@@ -51,7 +51,7 @@ function Relevos({ ctx }: { ctx: ContextoExtension }) {
     const t: Task = {
       resourceType: "Task", id: nuevoId("rel"), status: "requested", intent: "order",
       priority: urgente ? "urgent" : "routine",
-      code: { text: "relevo-turno" },
+      code: { text: CODIGOS_TAREA.RELEVO_TURNO },
       description: texto.trim(),
       for: paciente ? refDe("Patient", paciente.id, nombreDe(paciente)) : undefined,
       requester: refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre),
@@ -113,8 +113,8 @@ function Briefing({ ctx }: { ctx: ContextoExtension }) {
       const pid = `Patient/${paciente.id}`;
       const problemas = ctx.repo.buscar<Condition>("Condition", (c) => c.subject.reference === pid && c.clinicalStatus?.text === "active");
       const news = ctx.ia.calcularNEWS2(observacionesDe(ctx, paciente.id));
-      const alertas = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "alerta-news2" && t.for?.reference === pid && t.status === "requested");
-      const relevos = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "relevo-turno" && t.for?.reference === pid && t.status !== "completed");
+      const alertas = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.ALERTA_NEWS2 && t.for?.reference === pid && t.status === "requested");
+      const relevos = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.RELEVO_TURNO && t.for?.reference === pid && t.status !== "completed");
       return [
         `— ${cama.name} · ${nombreDe(paciente)}`,
         `  Problemas: ${problemas.map((c) => c.code.text).join("; ") || "sin problemas registrados"}.`,

@@ -16,6 +16,7 @@ import { BusDeEventos } from "../../nucleo/eventos/bus";
 import { pasarelaIA } from "../../nucleo/ia/pasarela";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import type { AuditEvent, DetectedIssue, Observation, Patient, Task } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA } from "../../nucleo/fhir/tipos";
 import { EXT } from "../../nucleo/fhir/tipos";
 import { leerExt, ponerExt } from "../../nucleo/fhir/utilidades";
 import { crearPanelRPM } from "./PanelRPM";
@@ -75,7 +76,7 @@ describe("Extensión Enfermería AP — circuito completo (alerta RPM, A-03-4)",
 
     const issuesPreliminares = ctx.repo.buscar<DetectedIssue>("DetectedIssue", (i) => i.status === "preliminary");
     expect(issuesPreliminares).toHaveLength(1);
-    const tareaAlerta = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "alerta-rpm" && t.status === "requested")[0];
+    const tareaAlerta = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.ALERTA_RPM && t.status === "requested")[0];
     expect(tareaAlerta).toBeDefined();
     // Nace como PROPUESTA de la IA, sin decisión humana: regla estructural.
     expect(tareaAlerta.intent).toBe("proposal");
@@ -129,7 +130,7 @@ describe("Extensión Enfermería AP — circuito completo (alerta RPM, A-03-4)",
     await usuario.click(screen.getByRole("button", { name: "Recibir dato" }));
     rerender(<PanelRPM />);
 
-    const tareaAlerta = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "alerta-rpm")[0];
+    const tareaAlerta = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.ALERTA_RPM)[0];
     await usuario.click(screen.getByRole("button", { name: /Descartar/ }));
 
     const tareaDescartada = ctx.repo.leer<Task>("Task", tareaAlerta.id)!;
@@ -152,6 +153,6 @@ describe("Extensión Enfermería AP — circuito completo (alerta RPM, A-03-4)",
     await usuario.click(screen.getByRole("button", { name: "Recibir dato" }));
 
     expect(await screen.findByText(/NORMAL/)).toBeInTheDocument();
-    expect(ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "alerta-rpm")).toHaveLength(0);
+    expect(ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.ALERTA_RPM)).toHaveLength(0);
   });
 });

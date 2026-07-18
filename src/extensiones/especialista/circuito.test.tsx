@@ -19,6 +19,7 @@ import { BusDeEventos } from "../../nucleo/eventos/bus";
 import { pasarelaIA } from "../../nucleo/ia/pasarela";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import type { AuditEvent, DocumentReference, Patient, PractitionerRole, ServiceRequest, Task } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA } from "../../nucleo/fhir/tipos";
 import { normalizarEspecialidad } from "../../nucleo/fhir/especialidades";
 import { crearPanelEspecialista } from "./PanelEspecialista";
 
@@ -88,7 +89,7 @@ describe("Extensión Especialista — circuito de interconsulta (pendiente → r
     await user.type(screen.getByPlaceholderText(/Qué necesitas del otro especialista/), "Dolor de cadera con impotencia funcional, ¿valoración quirúrgica?");
     await user.click(screen.getByText("✓ Firmar y enviar interconsulta"));
 
-    const tarea = repo.buscar<Task>("Task", (t) => t.code?.text === "interconsulta")[0];
+    const tarea = repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.INTERCONSULTA)[0];
     expect(tarea).toBeDefined();
     expect(tarea.businessStatus?.text).toBe("pendiente");
     expect(tarea.owner?.display).toBe("traumatologia");

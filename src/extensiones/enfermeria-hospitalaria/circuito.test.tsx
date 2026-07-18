@@ -17,6 +17,7 @@ import { BusDeEventos } from "../../nucleo/eventos/bus";
 import { pasarelaIA } from "../../nucleo/ia/pasarela";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import type { AuditEvent, DetectedIssue, Encounter, Location, Patient, Task } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA } from "../../nucleo/fhir/tipos";
 import { EXT } from "../../nucleo/fhir/tipos";
 import { leerExt } from "../../nucleo/fhir/utilidades";
 import { crearPanelPlanta } from "./PanelPlanta";
@@ -75,7 +76,7 @@ describe("Extensión Enfermería hospitalaria — circuito completo (NEWS2, B-03
     // 2) SUGERENCIA IA: NEWS2 agregado calculado por la pasarela, mostrado y explicable.
     expect(await screen.findByText(/NEWS2 \d+ \(banda alta\)/)).toBeInTheDocument();
 
-    const tareaAlerta = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "alerta-news2" && t.status === "requested")[0];
+    const tareaAlerta = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.ALERTA_NEWS2 && t.status === "requested")[0];
     expect(tareaAlerta).toBeDefined();
     expect(tareaAlerta.intent).toBe("proposal"); // la IA propone, no ejecuta
     expect(leerExt(tareaAlerta, EXT.ORIGEN)).toBe("ia");
@@ -129,7 +130,7 @@ describe("Extensión Enfermería hospitalaria — circuito completo (NEWS2, B-03
     await usuario.click(screen.getByRole("button", { name: "Registrar y evaluar (NEWS2)" }));
 
     expect(await screen.findByText(/NEWS2 \d+ \(banda baja\)/)).toBeInTheDocument();
-    expect(ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "alerta-news2")).toHaveLength(0);
+    expect(ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.ALERTA_NEWS2)).toHaveLength(0);
   });
 
   it("descartar una alerta NEWS2 exige decisión humana explícita y queda auditada", async () => {
@@ -145,7 +146,7 @@ describe("Extensión Enfermería hospitalaria — circuito completo (NEWS2, B-03
     await usuario.click(screen.getByRole("button", { name: "Registrar y evaluar (NEWS2)" }));
     rerender(<PanelPlanta />);
 
-    const tareaAlerta = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === "alerta-news2")[0];
+    const tareaAlerta = ctx.repo.buscar<Task>("Task", (t) => t.code?.text === CODIGOS_TAREA.ALERTA_NEWS2)[0];
     await usuario.click(screen.getByRole("button", { name: /Descartar/ }));
 
     const tareaDescartada = ctx.repo.leer<Task>("Task", tareaAlerta.id)!;

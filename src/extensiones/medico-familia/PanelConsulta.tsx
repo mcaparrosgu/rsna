@@ -20,7 +20,7 @@ import type {
   Appointment, Condition, DetectedIssue, DocumentReference, Encounter, Flag,
   MedicationRequest, Observation, Patient, ServiceRequest, Task,
 } from "../../nucleo/fhir/tipos";
-import { EXT } from "../../nucleo/fhir/tipos";
+import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
 import { ahora, edad, fechaCorta, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
 import type { DeteccionAccion, TarjetaCDSS } from "../../nucleo/ia/pasarela";
 
@@ -342,8 +342,10 @@ export function proponerAccion(ctx: ContextoExtension, paciente: Patient, a: Det
       id: nuevoId("tarea"),
       status: "requested" as const,
       intent: "order" as const,
+      code: { text: CODIGOS_TAREA.PETICION_ROL },
       description: a.detalle,
       for: pacienteRef,
+      requester: refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre),
       owner: { display: rolDestino },
       authoredOn: ahora(),
     };
