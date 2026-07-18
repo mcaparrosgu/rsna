@@ -81,9 +81,9 @@ describe("Extensión Médico de familia — circuito completo (derivación, A-06
     // CAMBIAN la prioridad sugerida por el motor determinista.
     await usuario.click(screen.getByLabelText("Sospecha de malignidad"));
     await usuario.click(screen.getByLabelText("Dolor incapacitante"));
-    // sospechaMaligna(+3) + dolorIncapacitante(+1) = 4 puntos → "asap" (P2 · Preferente)
+    // sospechaMaligna(+3) + dolorIncapacitante(+1) = 4 puntos → "asap" (Urgente, D-9/G-3)
     expect(await screen.findByText(/Sospecha de malignidad declarada \(\+3\)/)).toBeInTheDocument();
-    expect(screen.getAllByText(/P2 · Preferente/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Urgente/).length).toBeGreaterThan(0);
 
     // Regla estructural: SIN firma, la propuesta sigue sin ser definitiva.
     borradores = ctx.repo.buscar<ServiceRequest>("ServiceRequest", (s) => s.status === "draft");

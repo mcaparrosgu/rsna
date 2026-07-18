@@ -2,8 +2,9 @@
  * EXTENSIÓN 3 · Panel "Tramitación" (A-13-2 + A-13-3 parcial).
  *
  * La cola de volantes FIRMADOS por el médico, vista desde administración:
- * - Ordenada por la prioridad P1–P4 que ya firmó el médico (REUTILIZA la escala
- *   G-3 de la pasarela SR+PRIO — no se duplica lógica de priorización).
+ * - Ordenada por la prioridad (ordinaria/preferente/urgente) que ya firmó el
+ *   médico (REUTILIZA la escala G-3 de la pasarela SR+PRIO — no se duplica
+ *   lógica de priorización, D-9).
  * - Revisión de CALIDAD del volante (pasarela, determinista y explicable): si
  *   falla algo obligatorio, administración puede DEVOLVERLO AL MÉDICO con una
  *   Task trazable — la decisión es humana, la IA solo señala (nudo D-2 del mapa).
@@ -20,12 +21,11 @@ import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
 import { ahora, fechaCorta, idDeReferencia, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
 
 const ETIQUETA_PRIORIDAD: Record<string, string> = {
-  stat: "P1 · Vía rápida",
-  asap: "P2 · Preferente",
-  urgent: "P3 · Prioritaria",
-  routine: "P4 · Ordinaria",
+  asap: "Urgente",
+  urgent: "Preferente",
+  routine: "Ordinaria",
 };
-const ORDEN_PRIORIDAD: Record<string, number> = { stat: 0, asap: 1, urgent: 2, routine: 3 };
+const ORDEN_PRIORIDAD: Record<string, number> = { asap: 0, urgent: 1, routine: 2 };
 
 /** Fases del ciclo de la derivación (patrón Task.businessStatus — GAPS G-17). */
 export const FASES = ["enviada al hospital", "confirmada por el hospital", "paciente citado", "atendida"] as const;

@@ -308,8 +308,11 @@ export const pasarelaIA = {
   },
 
   /**
-   * Sugiere prioridad de derivación P1–P4 (mapeada a ServiceRequest.priority).
-   * Escala inspirada en las categorías del NHS e-Referral Service (GAPS G-3).
+   * Sugiere prioridad de derivación: 3 estadios — ordinaria/preferente/urgente,
+   * mapeados 1:1 a FHIR request-priority (routine/urgent/asap). D-9, GAPS G-3.
+   * "stat" queda deliberadamente fuera: es riesgo vital inmediato (lo usa NEWS2
+   * en PanelPlanta.tsx), no aplica a una derivación diferida — eso sería el
+   * circuito de urgencias (PVII-8), fuera de alcance de esta escala.
    * Devuelve también el "porqué" (explicabilidad exigible, AI Act art. 13).
    */
   priorizarDerivacion(entrada: {
@@ -318,7 +321,7 @@ export const pasarelaIA = {
     dolorIncapacitante: boolean;
     deterioroProgresivo: boolean;
     edad?: number;
-  }): { priority: "stat" | "asap" | "urgent" | "routine"; etiqueta: string; porque: string[] } {
+  }): { priority: "asap" | "urgent" | "routine"; etiqueta: string; porque: string[] } {
     const porque: string[] = [];
     let puntos = 0;
     if (entrada.sospechaMaligna) { puntos += 3; porque.push("Sospecha de malignidad declarada (+3)"); }
@@ -329,10 +332,9 @@ export const pasarelaIA = {
       puntos += 2; porque.push("Señal de alarma en el motivo (+2)");
     }
     if (porque.length === 0) porque.push("Sin criterios de priorización elevada");
-    if (puntos >= 5) return { priority: "stat", etiqueta: "P1 · Vía rápida", porque };
-    if (puntos >= 3) return { priority: "asap", etiqueta: "P2 · Preferente", porque };
-    if (puntos >= 1) return { priority: "urgent", etiqueta: "P3 · Prioritaria", porque };
-    return { priority: "routine", etiqueta: "P4 · Ordinaria", porque };
+    if (puntos >= 3) return { priority: "asap", etiqueta: "Urgente", porque };
+    if (puntos >= 1) return { priority: "urgent", etiqueta: "Preferente", porque };
+    return { priority: "routine", etiqueta: "Ordinaria", porque };
   },
 
   /**

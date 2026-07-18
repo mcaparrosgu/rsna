@@ -95,6 +95,8 @@ Se implementa como **capacidad N-7 del núcleo**: perfil de accesibilidad persis
 | PVII-6 Farmacia hospitalaria | CDSS G-5/G-6 + AUD | N-6, N-3 | Media |
 | PVII-7 Anestesiología | Checklist preop (DOC) + resumen preoperatorio (briefing) | N-1 (chatbot preanestésico), N-3 | Media-Alta |
 | PVII-8 Urgencias | SR+PRIO adaptado a triaje + ISSUE | N-3 (predicción ingresos), N-8 | Alta |
+
+> **Nota (18-jul-2026, GAPS G-26):** cuando se aborde PVII-8, incorporar el avance/reajuste de prioridad en lista de espera cuando el paciente acude a Urgencias o CAP por empeoramiento de la patología en espera (o relacionada). Depende de que exista primero un vínculo, aunque sea manual, entre el episodio de Urgencias/CAP y el `ServiceRequest` de la derivación original. Reutiliza candidatamente el mecanismo de G-23 (revisión de prioridad receptora, sin implementar todavía). Idea registrada, sin diseño todavía.
 | PVII-9 Geriatría | CDSS geriátrico = G-5 con reglas propias | N-3 | Media |
 | PVII-10 Formación MIR | Pacientes virtuales = IA conversacional (pasarela) | Hardware RV fuera de alcance de la PWA | Media (virtual) / fuera (RV) |
 

@@ -306,7 +306,7 @@ export function sembrar(repo: Repositorio): void {
     requester: { reference: "Practitioner/prof-medica", display: "Dra. Laia Vendrell" },
     reasonCode: [{ text: "ICC con ganancia ponderal reciente pese a tratamiento; valorar optimización" }],
     authoredOn: haceDias(10),
-    note: [{ text: "Firmada como P2 · Preferente.", time: haceDias(10) }],
+    note: [{ text: "Firmada como Urgente.", time: haceDias(10) }],
   } as any);
   repo.guardar({
     resourceType: "Task", id: "seg-demo-1", status: "in-progress", intent: "order",

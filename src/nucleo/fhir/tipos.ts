@@ -192,12 +192,15 @@ export interface MedicationRequest extends Resource {
   requester?: Reference;
 }
 
-/** La derivación (volante estructurado). priority: la escala P1–P4 (ver DECISIONES D-9). */
+/** La derivación (volante estructurado). priority: en la práctica solo usa
+ *  "routine"/"urgent"/"asap" (ordinaria/preferente/urgente — D-9, GAPS G-3);
+ *  "stat" sigue en el tipo porque lo comparte Task (NEWS2, PanelPlanta.tsx),
+ *  pero priorizarDerivacion() nunca lo devuelve — no aplica a derivación diferida. */
 export interface ServiceRequest extends Resource {
   resourceType: "ServiceRequest";
   status: "draft" | "active" | "on-hold" | "completed" | "revoked";
   intent: "proposal" | "order"; // proposal = borrador IA; order = firmado por el médico
-  priority?: "routine" | "urgent" | "asap" | "stat"; // mapeo P4..P1
+  priority?: "routine" | "urgent" | "asap" | "stat";
   category?: CodeableConcept[]; // 'derivacion' (por defecto) | 'peticion-prueba' — campo estándar FHIR
   code?: CodeableConcept; // especialidad destino
   subject: Reference;

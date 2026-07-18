@@ -2,7 +2,8 @@
  * EXTENSIÓN 1 · Panel "Derivaciones" (A-06-5 + función 1 del doc. de diseño).
  * - Recoge las derivaciones PROPUESTAS por el scribe y permite crearlas a mano.
  * - Tres opciones: (a) derivación directa, (b) interconsulta previa, (c) recomendación IA según HC.
- * - Volante estructurado (ServiceRequest) con prioridad SUGERIDA y explicada (P1–P4).
+ * - Volante estructurado (ServiceRequest) con prioridad SUGERIDA y explicada
+ *   (ordinaria/preferente/urgente — D-9, GAPS G-3).
  * - Nada entra en lista de espera sin la FIRMA del médico (intent proposal → order).
  * - Re-priorización posible solo con autorización explícita → AuditEvent.
  */
@@ -13,16 +14,17 @@ import type { Condition, DocumentReference, MedicationRequest, Observation, Pati
 import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
 import { ahora, edad, fechaCorta, idDeReferencia, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
 
+/** Escala de derivación: 3 estadios (D-9, GAPS G-3). No incluye "stat" —
+ *  ese valor está reservado para riesgo vital inmediato (NEWS2, PanelPlanta.tsx),
+ *  no para una derivación diferida. */
 const ETIQUETA_PRIORIDAD: Record<string, string> = {
-  stat: "P1 · Vía rápida",
-  asap: "P2 · Preferente",
-  urgent: "P3 · Prioritaria",
-  routine: "P4 · Ordinaria",
+  asap: "Urgente",
+  urgent: "Preferente",
+  routine: "Ordinaria",
 };
 
 /** Tiempo orientativo de espera por prioridad (demo — en producción, datos reales de la lista). */
 const ESPERA_ORIENTATIVA: Record<string, string> = {
-  stat: "≤ 2 semanas",
   asap: "≤ 30 días",
   urgent: "≤ 60 días",
   routine: "90–180 días",
