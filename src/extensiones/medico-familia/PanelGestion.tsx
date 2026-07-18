@@ -6,12 +6,12 @@
  *   f.6 Detección de visitas evitables (sugerencia, nunca acción)
  * (f.3 Informes y trámites vive ahora en su propia pestaña "Documentos y trámites" — mejora 2d.)
  */
-import { useState } from "react";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
-import type { Appointment, Communication, Consent, Encounter, Observation, Patient, Task } from "../../nucleo/fhir/tipos";
+import { ComunicacionesPaciente, type CandidatoComunicacion } from "../../nucleo/ui/ComunicacionPaciente";
+import type { Appointment, Communication, Encounter, Observation, Patient, Task } from "../../nucleo/fhir/tipos";
 import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
-import { ahora, fechaCorta, fechaHora, idDeReferencia, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
+import { ahora, fechaCorta, fechaHora, idDeReferencia, leerExt, ponerExt } from "../../nucleo/fhir/utilidades";
 
 export function crearPanelGestion(ctx: ContextoExtension) {
   return function PanelGestion() {
@@ -112,8 +112,10 @@ function Tareas({ ctx }: { ctx: ContextoExtension }) {
 }
 
 // ---------- f.5 · Comunicación de resultados normales ----------
-// Circuito: resultado normal respaldado por flujo validado → verificación de identidad
-// (simulada, DECISIONES D-8) → consentimiento de canal → registro Communication + auditoría.
+// Circuito COMPARTIDO con enfermeria/PanelRPM.tsx (f.3), promocionado al
+// núcleo como nucleo/ui/ComunicacionPaciente.tsx (GAP-A, D-36). Lo propio de
+// esta extensión es solo el CRITERIO de candidato: Observation firmada con
+// nota "dentro de rango", y marcarla "amended" tras comunicar.
 
 function Comunicaciones({ ctx }: { ctx: ContextoExtension }) {
   const candidatas = ctx.repo.buscar<Observation>(
@@ -121,75 +123,27 @@ function Comunicaciones({ ctx }: { ctx: ContextoExtension }) {
     (o) => o.status === "final" && Boolean(o.note?.some((n) => /dentro de rango/i.test(n.text)))
   );
   const enviadas = ctx.repo.buscar<Communication>("Communication");
-  const [canal, setCanal] = useState<Record<string, string>>({});
 
-  function comunicar(o: Observation) {
+  const candidatos: CandidatoComunicacion[] = candidatas.flatMap((o) => {
     const pacienteId = idDeReferencia(o.subject);
     const paciente = pacienteId ? ctx.repo.leer<Patient>("Patient", pacienteId) : undefined;
-    if (!paciente) return;
-    const consentimiento = ctx.repo.buscar<Consent>(
-      "Consent",
-      (c) => c.patient.reference === `Patient/${paciente.id}` && c.status === "active" &&
-        c.category.some((cat) => cat.text === "comunicacion-resultados") && c.provision?.type === "permit"
-    )[0];
-    if (!consentimiento) return; // el botón ya está bloqueado; doble guarda
-
-    const c: Communication = {
-      resourceType: "Communication",
-      id: nuevoId("com"),
-      status: "completed",
-      subject: refDe("Patient", paciente.id, nombreDe(paciente)),
-      recipient: [refDe("Patient", paciente.id, nombreDe(paciente))],
-      sender: refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre),
-      sent: ahora(),
-      medium: [{ text: canal[o.id] ?? "llamada" }],
-      payload: [{ contentString: `Resultado de "${o.code.text}": dentro de la normalidad. Si tienes dudas, tu centro puede ampliarte la información.` }],
-      note: [{ text: `Criterio "normal" respaldado por flujo validado. Consentimiento ${consentimiento.id}.`, time: ahora() }],
-    };
-    ponerExt(c, EXT.ORIGEN, "ia");
-    ponerExt(c, EXT.VERIFICACION_IDENTIDAD, "dni-verificado"); // simulación declarada (D-8)
-    ctx.repo.guardar(c);
-    // El resultado deja de ser candidato: lo marcamos como comunicado.
-    o.note = [...(o.note ?? []), { text: "Comunicado al paciente (ver Communication).", time: ahora() }];
-    o.status = "amended";
-    ctx.repo.guardar(o);
-    ctx.auditoria.registrar("C", `Resultado normal comunicado por ${canal[o.id] ?? "llamada"} con identidad verificada y consentimiento`, c, "comunicacion-resultados-normales");
-  }
+    if (!paciente) return [];
+    return [{
+      id: o.id,
+      paciente,
+      etiqueta: o.code.text ?? "Resultado",
+      mensaje: `Resultado de "${o.code.text}": dentro de la normalidad. Si tienes dudas, tu centro puede ampliarte la información.`,
+      alComunicar: () => {
+        o.note = [...(o.note ?? []), { text: "Comunicado al paciente (ver Communication).", time: ahora() }];
+        o.status = "amended";
+        ctx.repo.guardar(o);
+      },
+    }];
+  });
 
   return (
     <>
-      {candidatas.length === 0 && <Tarjeta><p>Sin resultados normales pendientes de comunicar.</p></Tarjeta>}
-      {candidatas.map((o) => {
-        const pacienteId = idDeReferencia(o.subject);
-        const tieneConsentimiento = Boolean(
-          pacienteId &&
-          ctx.repo.buscar<Consent>("Consent", (c) => c.patient.reference === `Patient/${pacienteId}` && c.status === "active" && c.category.some((cat) => cat.text === "comunicacion-resultados") && c.provision?.type === "permit").length
-        );
-        const paciente = pacienteId ? ctx.repo.leer<Patient>("Patient", pacienteId) : undefined;
-        return (
-          <Tarjeta key={o.id} borradorIA>
-            <div className="fila separada">
-              <span><strong>{o.code.text}</strong> · {paciente ? nombreDe(paciente) : "—"} · {fechaCorta(o.effectiveDateTime)}</span>
-              <Insignia tipo="ia">Candidato a comunicación automática</Insignia>
-            </div>
-            <p>{o.note?.[0]?.text}</p>
-            {tieneConsentimiento ? (
-              <div className="fila">
-                <label style={{ margin: 0 }}>Canal consentido</label>
-                <select style={{ width: "auto" }} value={canal[o.id] ?? "llamada"} onChange={(e) => setCanal({ ...canal, [o.id]: e.target.value })}>
-                  <option value="llamada">Llamada (agente IA)</option>
-                  <option value="email">Email</option>
-                  <option value="whatsapp">WhatsApp</option>
-                </select>
-                <button className="primario" onClick={() => comunicar(o)}>Verificar identidad y comunicar</button>
-              </div>
-            ) : (
-              <p><Insignia tipo="alerta">Bloqueado</Insignia> Sin consentimiento activo de comunicación de resultados: no se comunica (RGPD).</p>
-            )}
-            <p className="nota-pie">Solo resultados cuyo criterio "normal" respalda el flujo clínico validado. Verificación de identidad simulada en esta fase (DECISIONES D-8).</p>
-          </Tarjeta>
-        );
-      })}
+      <ComunicacionesPaciente ctx={ctx} candidatos={candidatos} proposito="comunicacion-resultados-normales" />
       {enviadas.length > 0 && (
         <Tarjeta>
           <h3>Comunicaciones registradas</h3>

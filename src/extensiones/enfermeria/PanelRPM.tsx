@@ -14,7 +14,8 @@
 import { useState } from "react";
 import type { ContextoExtension } from "../../nucleo/extensiones/tipos";
 import { Insignia, Seccion, Tarjeta, useCambiosRepositorio } from "../../nucleo/ui/componentes";
-import type { Appointment, Communication, Consent, DetectedIssue, Encounter, Observation, Patient, Task } from "../../nucleo/fhir/tipos";
+import { ComunicacionesPaciente, type CandidatoComunicacion } from "../../nucleo/ui/ComunicacionPaciente";
+import type { Appointment, Communication, DetectedIssue, Encounter, Observation, Patient, Task } from "../../nucleo/fhir/tipos";
 import { CODIGOS_TAREA, EXT } from "../../nucleo/fhir/tipos";
 import { ahora, fechaCorta, fechaHora, idDeReferencia, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../../nucleo/fhir/utilidades";
 
@@ -274,12 +275,13 @@ function Cartera({ ctx }: { ctx: ContextoExtension }) {
 }
 
 // ---------- f.3 · Comunicación de normales a crónicos estables ----------
+// Circuito COMPARTIDO con medico-familia/PanelGestion.tsx (f.5), promocionado
+// al núcleo como nucleo/ui/ComunicacionPaciente.tsx (GAP-A, D-36). Lo propio
+// de esta extensión es solo el CRITERIO de "crónico estable": última
+// evaluación RPM "normal" y sin alertas abiertas.
 
 function NormalesCronicos({ ctx }: { ctx: ContextoExtension }) {
-  // Crónicos estables = pacientes con datos RPM cuya última evaluación es "normal"
-  // y sin alertas abiertas. Se les puede comunicar el resultado por el canal consentido.
   const pacientes = ctx.repo.buscar<Patient>("Patient");
-  const [canal, setCanal] = useState<Record<string, string>>({});
 
   const estables = pacientes.filter((p) => {
     const obs = ctx.repo.buscar<Observation>("Observation", (o) => o.subject.reference === `Patient/${p.id}` && Boolean(o.valueQuantity));
@@ -290,59 +292,19 @@ function NormalesCronicos({ ctx }: { ctx: ContextoExtension }) {
     return ev.nivel === "normal";
   });
 
-  function comunicar(p: Patient) {
-    const consentimiento = ctx.repo.buscar<Consent>(
-      "Consent",
-      (c) => c.patient.reference === `Patient/${p.id}` && c.status === "active" &&
-        c.category.some((cat) => cat.text === "comunicacion-resultados") && c.provision?.type === "permit"
-    )[0];
-    if (!consentimiento) return;
-    const com: Communication = {
-      resourceType: "Communication",
-      id: nuevoId("com"),
-      status: "completed",
-      subject: refDe("Patient", p.id, nombreDe(p)),
-      recipient: [refDe("Patient", p.id, nombreDe(p))],
-      sender: refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre),
-      sent: ahora(),
-      medium: [{ text: canal[p.id] ?? "llamada" }],
-      payload: [{ contentString: "Tus últimos controles están dentro del rango acordado en tu plan. Seguimos monitorizando." }],
-      note: [{ text: `Consentimiento ${consentimiento.id}.`, time: ahora() }],
-    };
-    ponerExt(com, EXT.ORIGEN, "ia");
-    ponerExt(com, EXT.VERIFICACION_IDENTIDAD, "dni-verificado");
-    ctx.repo.guardar(com);
-    ctx.auditoria.registrar("C", `Resultado normal comunicado a crónico estable (${nombreDe(p)}) por ${canal[p.id] ?? "llamada"}`, com, "comunicacion-resultados-normales");
-  }
+  const candidatos: CandidatoComunicacion[] = estables.map((p) => ({
+    id: p.id,
+    paciente: p,
+    etiqueta: "Últimos datos en rango",
+    mensaje: "Tus últimos controles están dentro del rango acordado en tu plan. Seguimos monitorizando.",
+  }));
 
-  if (!estables.length) return <Tarjeta><p>Ahora mismo ningún paciente cumple "crónico estable con últimos datos en rango".</p></Tarjeta>;
   return (
-    <>
-      {estables.map((p) => {
-        const tieneConsentimiento = Boolean(
-          ctx.repo.buscar<Consent>("Consent", (c) => c.patient.reference === `Patient/${p.id}` && c.status === "active" && c.category.some((cat) => cat.text === "comunicacion-resultados") && c.provision?.type === "permit").length
-        );
-        return (
-          <Tarjeta key={p.id} borradorIA>
-            <div className="fila separada">
-              <strong>{nombreDe(p)}</strong>
-              <Insignia tipo="ia">Candidato · últimos datos en rango</Insignia>
-            </div>
-            {tieneConsentimiento ? (
-              <div className="fila" style={{ marginTop: "0.3rem" }}>
-                <select style={{ width: "auto" }} value={canal[p.id] ?? "llamada"} onChange={(e) => setCanal({ ...canal, [p.id]: e.target.value })}>
-                  <option value="llamada">Llamada (agente IA)</option>
-                  <option value="email">Email</option>
-                  <option value="whatsapp">WhatsApp</option>
-                </select>
-                <button className="primario" onClick={() => comunicar(p)}>Verificar identidad y comunicar</button>
-              </div>
-            ) : (
-              <p><Insignia tipo="alerta">Bloqueado</Insignia> Sin consentimiento de comunicación de resultados — no se comunica (mira: a Antoni Pujol le falta, a propósito, para enseñar el bloqueo).</p>
-            )}
-          </Tarjeta>
-        );
-      })}
-    </>
+    <ComunicacionesPaciente
+      ctx={ctx}
+      candidatos={candidatos}
+      proposito="comunicacion-resultados-normales"
+      sinCandidatos={'Ahora mismo ningún paciente cumple "crónico estable con últimos datos en rango".'}
+    />
   );
 }
