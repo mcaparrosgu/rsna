@@ -85,7 +85,10 @@ describe("Extensión Especialista — circuito de interconsulta (pendiente → r
   });
 
   it("crea con dossier IA, el destino responde firmando y el solicitante cierra archivando en la HC", async () => {
-    const user = userEvent.setup();
+    // delay: null — sin espera entre pulsaciones simuladas; cada user.type de
+    // texto largo costaba ~1,1 s (~17 ms/tecla) y el test rozaba el timeout
+    // de 5 s en máquinas cargadas. La secuencia de eventos por tecla es la misma.
+    const user = userEvent.setup({ delay: null });
 
     // 1 · La cardióloga crea la interconsulta a traumatología (firma la prioridad).
     const vista1 = render(<CrearPanel ctx={ctxCardio} />);
@@ -139,7 +142,7 @@ describe("Extensión Especialista — circuito de interconsulta (pendiente → r
   });
 
   it("AUD-5: si el firmante NO acepta la prioridad sugerida por la IA, la decisión humana queda registrada como 'editada' (D-16, mismo patrón que PanelAlta.tsx)", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     // Paciente con NEWS2 en banda ALTA → la IA sugiere prioridad "urgent".
     repo.guardar<Patient>({ resourceType: "Patient", id: "pac-riesgo", name: [{ text: "Paciente de Riesgo" }], birthDate: "1945-01-01" });
     const pid = "Patient/pac-riesgo";
