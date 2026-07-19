@@ -73,6 +73,12 @@ export const EXT = {
   // 'mantener' (override: el aviso reaparece en la próxima consulta) | 'retirada' | 'cronico' (suprimir aviso).
   RESPUESTA_CDSS: "https://rsna.example/fhir/ext/respuesta-cdss",
   CLAVE_REGLA: "https://rsna.example/fhir/ext/clave-regla", // identifica de forma estable la regla CDSS que generó el aviso
+  // Idempotencia diaria del AuditEvent de bloqueo por consentimiento (GAPS
+  // G-27): valor = el `CandidatoComunicacion.id` que se bloqueó. La fecha NO
+  // viaja en el valor (evita depender de un formato de fecha canónico); se
+  // comprueba comparando `AuditEvent.recorded` con "hoy" (mismo criterio de
+  // día natural que D-19 ya usa para "reaparece al día siguiente").
+  CLAVE_BLOQUEO_COMUNICACION: "https://rsna.example/fhir/ext/clave-bloqueo-comunicacion",
 } as const;
 
 /** Valor de EXT.DECISION_HUMANA (D-16). Tipado aparte (D-38) para que el AuditEvent

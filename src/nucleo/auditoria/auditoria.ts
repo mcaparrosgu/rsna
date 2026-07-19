@@ -28,7 +28,14 @@ export class Auditoria {
     descripcion: string,
     sobre: RecursoRSNA | undefined,
     proposito: string,
-    decisionHumana?: DecisionHumana
+    decisionHumana?: DecisionHumana,
+    // `outcome` (G-27, opcional, por defecto "0" = éxito): un bloqueo por falta
+    // de consentimiento no es un éxito de la acción que se pedía (comunicar),
+    // así que ese evento se registra con "4" (fallo menor: la guarda actuó
+    // como debía, no es un fallo del sistema) para poder distinguirlo por
+    // `outcome` de las comunicaciones sí enviadas, sin inventar un propósito
+    // nuevo (mismo `purposeOfEvent`).
+    outcome: AuditEvent["outcome"] = "0"
   ): AuditEvent {
     const s = this.auth.sesion;
     const evento: AuditEvent = {
@@ -36,7 +43,7 @@ export class Auditoria {
       id: nuevoId("aud"),
       recorded: ahora(),
       action: accion,
-      outcome: "0",
+      outcome,
       agent: [{
         who: s ? { reference: `Practitioner/${s.practitionerId}`, display: s.nombre } : undefined,
         requestor: true,
