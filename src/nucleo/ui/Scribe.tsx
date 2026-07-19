@@ -152,7 +152,7 @@ export function Scribe({ ctx, paciente, opciones }: { ctx: ContextoExtension; pa
     ponerExt(doc, EXT.ORIGEN, "ia");
     ponerExt(doc, EXT.DECISION_HUMANA, editada ? "editada" : "aceptada"); // D-16
     ctx.repo.guardar(doc);
-    ctx.auditoria.registrar("U", `${opciones.tipoNota} firmada (borrador IA ${editada ? "EDITADO" : "aceptado tal cual"})`, doc, "documentacion-asistida");
+    ctx.auditoria.registrar("U", `${opciones.tipoNota} firmada (borrador IA ${editada ? "EDITADO" : "aceptado tal cual"})`, doc, "documentacion-asistida", editada ? "editada" : "aceptada");
 
     if (opciones.alProponerAccion) {
       for (const a of nota.accionesDetectadas) opciones.alProponerAccion(paciente, a);

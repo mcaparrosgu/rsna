@@ -42,7 +42,7 @@ function Citas({ ctx }: { ctx: ContextoExtension }) {
     a.status = "booked";
     ponerExt(a, EXT.DECISION_HUMANA, "aceptada");
     ctx.repo.guardar(a);
-    ctx.auditoria.registrar("U", `Cita confirmada en agenda: ${a.description}`, a, "gestion-administrativa");
+    ctx.auditoria.registrar("U", `Cita confirmada en agenda: ${a.description}`, a, "gestion-administrativa", "aceptada");
   }
 
   return (

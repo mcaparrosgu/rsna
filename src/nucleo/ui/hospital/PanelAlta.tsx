@@ -108,7 +108,7 @@ export function crearPanelAlta(ctx: ContextoExtension, filtroRelacion?: (pacient
       d.author = [refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre)];
       ponerExt(d, EXT.DECISION_HUMANA, editado[d.id] ? "editada" : "aceptada"); // D-16
       ctx.repo.guardar(d);
-      ctx.auditoria.registrar("U", `Informe de alta firmado (borrador IA ${editado[d.id] ? "EDITADO" : "aceptado tal cual"})`, d, "alta-hospitalaria");
+      ctx.auditoria.registrar("U", `Informe de alta firmado (borrador IA ${editado[d.id] ? "EDITADO" : "aceptado tal cual"})`, d, "alta-hospitalaria", editado[d.id] ? "editada" : "aceptada");
 
       // 1 · Cerrar el ingreso: la cama queda libre en toda la planta (mismo Encounter).
       const encId = d.description?.match(/Encounter\/([\w-]+)/)?.[1];

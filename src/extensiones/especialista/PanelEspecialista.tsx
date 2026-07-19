@@ -294,7 +294,11 @@ function NuevaInterconsulta({ ctx, miEspecialidad }: { ctx: ContextoExtension; m
     // entity.what, no solo el Task.
     ctx.auditoria.auditarCreacionMultiple(
       [
-        { recurso: sr, descripcion: `Petición de interconsulta a ${destinoFinal} creada con dossier IA adjunto (prioridad ${prioridad} firmada por ${ctx.sesion.nombre})` },
+        {
+          recurso: sr,
+          descripcion: `Petición de interconsulta a ${destinoFinal} creada con dossier IA adjunto (prioridad ${prioridad} firmada por ${ctx.sesion.nombre})`,
+          decisionHumana: prioridad === compilado.prioridadSugerida ? "aceptada" : "editada", // D-38: mismo valor que la línea 276 sobre sr
+        },
         { recurso: tarea, descripcion: `Interconsulta a ${destinoFinal} creada con dossier IA adjunto (prioridad ${prioridad} firmada por ${ctx.sesion.nombre})` },
       ],
       "interconsulta"

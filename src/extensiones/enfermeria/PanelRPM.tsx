@@ -164,7 +164,7 @@ function Alertas({ ctx }: { ctx: ContextoExtension }) {
       ponerExt(t, EXT.DECISION_HUMANA, "rechazada");
       ctx.repo.guardar(t);
       if (issue) { issue.status = "mitigated"; ctx.repo.guardar(issue); }
-      ctx.auditoria.registrar("U", `Alerta RPM descartada tras valoración de enfermería: ${t.description}`, t, "monitorizacion-remota");
+      ctx.auditoria.registrar("U", `Alerta RPM descartada tras valoración de enfermería: ${t.description}`, t, "monitorizacion-remota", "rechazada");
       return;
     }
 
@@ -199,7 +199,7 @@ function Alertas({ ctx }: { ctx: ContextoExtension }) {
       payload: [{ contentString: `Hemos revisado tus datos y queremos verte: ${tipo} programada para el ${fechaHora(cita.start)}.` }],
     };
     ctx.repo.guardar(aviso);
-    ctx.auditoria.registrar("U", `Alerta validada por enfermería → ${tipo} programada y paciente avisado`, t, "monitorizacion-remota");
+    ctx.auditoria.registrar("U", `Alerta validada por enfermería → ${tipo} programada y paciente avisado`, t, "monitorizacion-remota", "aceptada");
   }
 
   if (!alertas.length) return <Tarjeta><p>Sin alertas pendientes. Las nuevas llegan aquí para tu validación — la IA no interviene sola.</p></Tarjeta>;

@@ -110,7 +110,7 @@ function Informes({ ctx, pacientes }: { ctx: ContextoExtension; pacientes: Patie
     d.description = `${d.type?.text} — dato confirmado por el médico: ${dato}`;
     ponerExt(d, EXT.DECISION_HUMANA, "editada");
     ctx.repo.guardar(d);
-    ctx.auditoria.registrar("U", `Informe firmado tras confirmación de datos: ${d.type?.text}`, d, "documentacion-asistida");
+    ctx.auditoria.registrar("U", `Informe firmado tras confirmación de datos: ${d.type?.text}`, d, "documentacion-asistida", "editada");
   }
 
   return (
@@ -217,7 +217,7 @@ function Peticiones({ ctx, pacientes }: { ctx: ContextoExtension; pacientes: Pat
     sr.intent = "order";
     ponerExt(sr, EXT.DECISION_HUMANA, "aceptada");
     ctx.repo.guardar(sr);
-    ctx.auditoria.registrar("U", `Petición de prueba firmada: ${sr.code?.text} para ${sr.subject.display}`, sr, "peticion-prueba");
+    ctx.auditoria.registrar("U", `Petición de prueba firmada: ${sr.code?.text} para ${sr.subject.display}`, sr, "peticion-prueba", "aceptada");
   }
 
   return (
@@ -326,7 +326,7 @@ function Justificantes({ ctx, pacientes }: { ctx: ContextoExtension; pacientes: 
     d.author = [refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre)];
     ponerExt(d, EXT.DECISION_HUMANA, "aceptada");
     ctx.repo.guardar(d);
-    ctx.auditoria.registrar("U", `Justificante de asistencia firmado: ${d.subject?.display}`, d, "justificante-asistencia");
+    ctx.auditoria.registrar("U", `Justificante de asistencia firmado: ${d.subject?.display}`, d, "justificante-asistencia", "aceptada");
   }
 
   return (

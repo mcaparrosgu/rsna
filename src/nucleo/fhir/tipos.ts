@@ -75,6 +75,11 @@ export const EXT = {
   CLAVE_REGLA: "https://rsna.example/fhir/ext/clave-regla", // identifica de forma estable la regla CDSS que generó el aviso
 } as const;
 
+/** Valor de EXT.DECISION_HUMANA (D-16). Tipado aparte (D-38) para que el AuditEvent
+ * de la firma pueda llevar el mismo valor que el recurso clínico, sin repetir el
+ * literal de cadena en cada punto de llamada. */
+export type DecisionHumana = "aceptada" | "editada" | "rechazada";
+
 /**
  * Discriminador tipado de `Task.code.text` (INFORME_CALIDAD.md §1.2.a): antes,
  * cada productor escribía la cadena a mano y cada bandeja filtraba por lista de
