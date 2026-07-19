@@ -1,14 +1,36 @@
-# Propuestas pendientes de revisión (sesión autónoma 19-jul-2026)
+# Propuestas de la sesión autónoma 19-jul-2026 — revisadas contigo el mismo día
 
-> Nada de lo que sigue está aplicado. Son los textos exactos que propongo
-> añadir a GAPS.md / DECISIONES.md si los apruebas, con su porqué. Nacen del
-> diseño del Ítem 5 (`DISENO_ITEM5_PANEL_INDICADORES.md`).
+> **Las cinco han sido revisadas contigo en persona el 19-jul-2026.**
+> P-1/P-2/P-3/P-4 quedaron aprobadas (con una corrección en P-1: la cita del
+> art. 12 del AI Act era más precisa de lo que el artículo dice realmente —
+> corregida antes de aplicar) y ya están aplicadas en DECISIONES.md (D-38,
+> D-39) y GAPS.md (G-27, G-28) con la redacción definitiva — ese es ahora el
+> texto de referencia, no el borrador de abajo. P-5 quedó aprobada y
+> aplicada en `DISENO_ITEM5_PANEL_INDICADORES.md`. Este archivo se conserva
+> como registro de qué se propuso y qué matices pediste, no como fuente de
+> verdad normativa.
+>
+> **Importante — aprobar el texto no es aplicar el código:** D-38, G-27,
+> D-39 y G-28 describen decisiones ya escritas en los documentos normativos,
+> pero NINGUNA tiene todavía implementación (ver
+> `DISENO_ITEM5_PANEL_INDICADORES.md` §0 y §5, y el informe de esta sesión).
 
 ---
 
 ## P-1 · Nueva decisión D-38 — La decisión humana viaja también en el AuditEvent
 
-**Texto propuesto para DECISIONES.md:**
+**Estado: APROBADA CON CORRECCIÓN, aplicada en DECISIONES.md.** Pediste
+verificar la cita del art. 12 antes de darla por firme: comprobado (WebFetch
+sobre el texto del reglamento) que el art. 12 exige la capacidad técnica de
+registro automático durante el ciclo de vida del sistema, pero **no dice
+literalmente** que los logs no puedan reescribirse — eso lo tenía yo como un
+hecho más firme de lo que es. El texto aplicado en DECISIONES.md ya no
+atribuye la no-reescritura al artículo; la presenta como decisión de diseño
+propia (coherente con su espíritu y con IHE ATNA, G-8), y lo dice
+explícitamente. El borrador original que envié es el que sigue debajo, sin
+tocar, para que veas el antes/después:
+
+**Texto que propuse originalmente (con la imprecisión, sin corregir):**
 
 > **D-38.** En el momento de la firma, además de `EXT.DECISION_HUMANA` en el
 > recurso clínico (D-16, sin cambios), el AuditEvent de esa firma lleva la
@@ -24,13 +46,20 @@
 auditoría, que es materia del art. 12 y de D-16.
 
 **Coste:** pequeño — un parámetro opcional en `Auditoria.registrar(...)` y
-tocar los ~15 puntos de firma que ya escriben `EXT.DECISION_HUMANA`.
+tocar los ~15 puntos de firma que ya escriben `EXT.DECISION_HUMANA`. **Este
+coste sigue sin pagarse: el texto normativo está aprobado, el código no está
+escrito todavía.**
 
 ---
 
 ## P-2 · Nuevo gap G-27 — El bloqueo por consentimiento no deja rastro auditable
 
-**Texto propuesto para GAPS.md:**
+**Estado: APROBADA con cadencia fijada, aplicada en GAPS.md.** Confirmaste
+la cadencia "candidato-y-día" que dejaba abierta como recomendación; el
+texto aplicado en GAPS.md ya la fija como parte de la solución, no como
+pregunta. Sin implementar todavía (solo el gap está registrado).
+
+**Texto que propuse originalmente:**
 
 > **G-27.** Cuando una comunicación automática se bloquea por falta de
 > consentimiento activo, el sistema no registra ningún AuditEvent: el botón
@@ -52,7 +81,16 @@ menos pero ensucia menos el log.
 
 ## P-3 · Nueva decisión D-39 — Rol `calidad` con el scope más estrecho del sistema
 
-**Texto propuesto para DECISIONES.md:**
+**Estado: APROBADA CON REDACCIÓN CORREGIDA, aplicada en DECISIONES.md.**
+Señalaste que mi borrador escondía en una nota al margen ("ver G-28
+propuesto") que la garantía "agregados sí, clínico no" depende hoy del
+filtrado de interfaz, no del scope, mientras G-28 no se resuelva. El texto
+aplicado en DECISIONES.md lo dice en el cuerpo normativo, con tu frase casi
+literal: mientras G-28 no se cierre, la ausencia de acceso a datos clínicos
+identificables "debe tratarse como brecha activa, no como detalle de
+implementación".
+
+**Texto que propuse originalmente (con la carencia sin señalar):**
 
 > **D-39.** Rol nuevo `calidad` (calidad/dirección) para el panel de
 > indicadores (Ítem 5). Scopes SMART on FHIR (patrón D-4):
@@ -67,7 +105,10 @@ menos pero ensucia menos el log.
 
 ## P-4 · Nuevo gap G-28 — Datos identificables en el texto libre de los AuditEvent
 
-**Texto propuesto para GAPS.md:**
+**Estado: APROBADA tal cual, aplicada en GAPS.md**, con la referencia
+cruzada a D-39 que pediste (D-39 ahora depende explícitamente de este gap).
+
+**Texto que propuse originalmente:**
 
 > **G-28.** `AuditEvent.entity.description` lleva texto libre con nombres de
 > pacientes (p. ej. "Resultado normal comunicado a {nombre}…"). Cualquier
@@ -80,8 +121,8 @@ menos pero ensucia menos el log.
 
 ## P-5 · Umbral de honestidad estadística: fijo n<5 (no configurable)
 
-No pide texto en GAPS/DECISIONES todavía (vive en el diseño), pero es una
-decisión de las que quieres ver antes de que se aplique: propongo umbral
-FIJO n<5, único, constante con nombre en el núcleo, y que cualquier futura
-excepción por indicador exija su propia entrada en DECISIONES.md. El
-razonamiento completo está en `DISENO_ITEM5_PANEL_INDICADORES.md` §1.1.
+**Estado: APROBADA tal cual, aplicada en `DISENO_ITEM5_PANEL_INDICADORES.md`
+§1.1** (marcada ahí como aprobada, no ya como propuesta). Umbral FIJO n<5,
+único, constante con nombre en el núcleo, y cualquier futura excepción por
+indicador exige su propia entrada en DECISIONES.md — no se ha tocado
+GAPS.md/DECISIONES.md para esto porque no lo pediste.

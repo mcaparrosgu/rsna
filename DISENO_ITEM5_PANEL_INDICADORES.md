@@ -1,9 +1,18 @@
 # Diseño detallado · Ítem 5 — Panel de indicadores de supervisión
 
-> **Estado: PROPUESTA.** Este documento NO modifica GAPS.md, DECISIONES.md ni
-> BACKLOG_EXTENSIONES.md. Los cambios normativos que se derivan de él están
-> recogidos como texto exacto en `PROPUESTAS_PARA_REVISAR.md`, pendientes de
-> revisión conjunta antes de aplicarse.
+> **Estado (actualizado 19-jul-2026, tras revisión conjunta):** las cuatro
+> piezas normativas que este diseño requería (D-38, G-27, D-39, G-28) han
+> sido **revisadas y aprobadas**, y ya están aplicadas en DECISIONES.md y
+> GAPS.md (ver esos archivos para el texto normativo definitivo — este
+> documento deja de ser la fuente de verdad de esos textos). El umbral fijo
+> n<5 de honestidad estadística (§1.1) también queda aprobado tal cual aquí
+> está escrito. **Lo que SIGUE sin construir es el código**: ninguna de las
+> cuatro decisiones tiene todavía implementación (el `AuditEvent.registrar`
+> no lleva aún el campo de decisión humana, el bloqueo por consentimiento no
+> se audita, el rol `calidad` no existe en `auth.ts`, y las descripciones de
+> auditoría siguen llevando nombres de pacientes en texto libre) — ver §0 y
+> §5 para el porqué esto bloquea a la Tarea 3 (construir el panel de
+> verdad).
 >
 > Parte del diseño de alto nivel ya escrito en
 > `supervision-normativas/SUPERVISION_NORMATIVA.md` §3: tres indicadores
@@ -34,9 +43,15 @@ Los tres indicadores NO tienen hoy la misma calidad de fuente:
 
 Consecuencia honesta: **el panel solo puede contar desde el día en que se
 despliegue D-38/G-27**. Los AuditEvent históricos no llevan la decisión de
-forma estructurada y no se van a "rellenar hacia atrás" (reescribir logs de
-auditoría es exactamente lo que el AI Act art. 12 prohíbe). El panel debe
-mostrar la fecha de inicio de la serie, no aparentar que mide desde siempre.
+forma estructurada y no se van a "rellenar hacia atrás". Nota de precisión
+(verificado con el texto del art. 12: exige la capacidad técnica de
+registro automático durante el ciclo de vida del sistema, pero no impone
+literalmente la inmutabilidad de logs pasados — ver D-38 en DECISIONES.md):
+la razón de no reescribir es una decisión de diseño propia por integridad
+del registro de auditoría (coherente con el espíritu del art. 12 y con el
+perfil IHE ATNA de G-8), no una prohibición textual de ese artículo. El
+panel debe mostrar la fecha de inicio de la serie, no aparentar que mide
+desde siempre.
 
 ---
 
@@ -44,9 +59,11 @@ mostrar la fecha de inicio de la serie, no aparentar que mide desde siempre.
 
 ### 1.1 Umbral: fijo, n < 5, no configurable
 
-**Decisión propuesta: umbral FIJO de n < 5, único para los tres indicadores,
-constante con nombre en el núcleo (`UMBRAL_HONESTIDAD_ESTADISTICA = 5`), sin
-configuración por indicador.**
+**APROBADO 19-jul-2026: umbral FIJO de n < 5, único para los tres
+indicadores, constante con nombre en el núcleo
+(`UMBRAL_HONESTIDAD_ESTADISTICA = 5`), sin configuración por indicador.
+Cualquier excepción futura por indicador concreto exige su propia entrada en
+DECISIONES.md, no un parámetro de configuración.**
 
 Por qué fijo y no configurable:
 
