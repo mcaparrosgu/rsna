@@ -143,7 +143,8 @@ export type RolRSNA =
   | "medicina-interna"
   | "especialista" // Ext. 6 (H-6/B-06): la especialidad concreta viaja en PractitionerRole.code (campo estándar), no en el rol
   | "administracion"
-  | "paciente"; // preparado, sin extensión en esta fase
+  | "paciente" // preparado, sin extensión en esta fase
+  | "calidad"; // D-39 (Ítem 5): calidad/dirección, scope mínimo — solo lectura de AuditEvent, sin recursos clínicos
 
 export interface PractitionerRole extends Resource {
   resourceType: "PractitionerRole";

@@ -75,4 +75,42 @@ describe("Autenticación por rol (nucleo/auth/auth.ts)", () => {
       expect(sesion.scopes.length).toBeGreaterThan(0);
     }
   });
+
+  describe("D-39 · rol `calidad` (panel de indicadores, Ítem 5): el scope más estrecho del sistema", () => {
+    let sesionCalidad: ReturnType<Autenticacion["entrar"]>;
+
+    beforeEach(() => {
+      const calidad = USUARIOS_DEMO.find((u) => u.rol === "calidad")!;
+      sesionCalidad = auth.entrar(calidad.practitionerId, calidad.pin);
+    });
+
+    it("el scope es EXACTAMENTE user/AuditEvent.r, nada más", () => {
+      expect(sesionCalidad.scopes).toEqual(["user/AuditEvent.r"]);
+    });
+
+    it("SÍ puede leer AuditEvent (control positivo: el scope funciona, no es que todo esté roto)", () => {
+      expect(auth.puede("AuditEvent", "r")).toBe(true);
+    });
+
+    // "No tiene scope" no demuestra nada por sí solo: aquí se comprueba que
+    // auth.puede() de verdad DENIEGA el intento sobre cada recurso clínico
+    // que cualquier otro rol del sistema sí puede leer — es la garantía
+    // estructural de "agregados sí, recurso clínico individual no" (D-39),
+    // no una promesa de que el futuro panel se porte bien.
+    it("NO puede leer ningún recurso clínico: el intento falla para Patient, ServiceRequest, Task, DocumentReference, Observation, Condition, Encounter", () => {
+      expect(auth.puede("Patient", "r")).toBe(false);
+      expect(auth.puede("ServiceRequest", "r")).toBe(false);
+      expect(auth.puede("Task", "r")).toBe(false);
+      expect(auth.puede("DocumentReference", "r")).toBe(false);
+      expect(auth.puede("Observation", "r")).toBe(false);
+      expect(auth.puede("Condition", "r")).toBe(false);
+      expect(auth.puede("Encounter", "r")).toBe(false);
+    });
+
+    it("NO puede escribir ni siquiera su propio recurso de auditoría (solo 'r', sin 'c'/'u'/'d')", () => {
+      expect(auth.puede("AuditEvent", "c")).toBe(false);
+      expect(auth.puede("AuditEvent", "u")).toBe(false);
+      expect(auth.puede("AuditEvent", "d")).toBe(false);
+    });
+  });
 });

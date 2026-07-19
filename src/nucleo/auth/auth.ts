@@ -54,6 +54,12 @@ const SCOPES_POR_ROL: Record<RolRSNA, string[]> = {
     "user/ServiceRequest.ru", "user/DocumentReference.cru", "user/Condition.r",
   ],
   paciente: ["patient/Observation.c", "patient/Appointment.ru", "patient/Communication.r"],
+  // D-39 (Ítem 5, panel de indicadores de supervisión): el scope más
+  // estrecho del sistema, a propósito. Solo lectura de AuditEvent — SIN
+  // Patient ni ningún recurso clínico. "Agregados sí, recurso clínico
+  // individual no" se impone aquí por permiso estructural (auth.puede lo
+  // niega), no por cortesía de interfaz del futuro panel.
+  calidad: ["user/AuditEvent.r"],
 };
 
 /** Usuarios de demostración. En producción: IdP corporativo del servicio de salud. */
@@ -65,6 +71,7 @@ export const USUARIOS_DEMO: { practitionerId: string; nombre: string; rol: RolRS
   { practitionerId: "prof-internista", nombre: "Dr. Andreu Molins", rol: "medicina-interna", pin: "5555" },
   { practitionerId: "prof-trauma", nombre: "Dr. Julen Etxeberria", rol: "especialista", pin: "6666" },
   { practitionerId: "prof-cardio", nombre: "Dra. Nuria Ferrer", rol: "especialista", pin: "7777" },
+  { practitionerId: "prof-calidad", nombre: "Ainara Muro", rol: "calidad", pin: "8888" },
 ];
 
 /** Etiqueta legible de cada rol para la interfaz. */
@@ -76,6 +83,7 @@ export const ETIQUETA_ROL: Record<RolRSNA, string> = {
   especialista: "Especialista (hospital)",
   administracion: "Administración · tramitación",
   paciente: "Paciente",
+  calidad: "Calidad / Dirección",
 };
 
 export class Autenticacion {
