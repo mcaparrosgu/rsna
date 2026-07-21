@@ -7,7 +7,7 @@
  * con el propósito que declara la extensión llamante. Bloqueo sin consentimiento.
  */
 import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Repositorio } from "../almacen/repositorio";
 import { Autenticacion, USUARIOS_DEMO } from "../auth/auth";
@@ -101,5 +101,68 @@ describe("nucleo/ui/ComunicacionPaciente — circuito compartido (GAP-A)", () =>
 
     await user.click(screen.getByRole("button", { name: "Verificar identidad y comunicar" }));
     expect(ejecutado).toBe(true);
+  });
+});
+
+describe("nucleo/ui/ComunicacionPaciente — G-27: auditoría del bloqueo por consentimiento", () => {
+  let ctx: ContextoExtension;
+
+  beforeEach(async () => {
+    ctx = await construirCtx();
+  });
+
+  function eventosDeBloqueo(candidatoId: string) {
+    return ctx.repo
+      .buscar<AuditEvent>("AuditEvent", (a) => leerExt(a, EXT.CLAVE_BLOQUEO_COMUNICACION) === candidatoId);
+  }
+
+  it("(a) primera vez que se bloquea un candidato en un día: registra UN AuditEvent con outcome distinto de éxito", async () => {
+    const p = sembrarPaciente(ctx.repo, "pac-bloq-a");
+    const candidatos: CandidatoComunicacion[] = [{ id: p.id, paciente: p, etiqueta: "Peso", mensaje: "Dentro de rango" }];
+    render(<ComunicacionesPaciente ctx={ctx} candidatos={candidatos} proposito="comunicacion-resultados-normales" />);
+
+    await waitFor(() => expect(eventosDeBloqueo(p.id)).toHaveLength(1));
+    const evento = eventosDeBloqueo(p.id)[0];
+    expect(evento.outcome).not.toBe("0");
+    expect(evento.purposeOfEvent?.[0]?.text).toBe("comunicacion-resultados-normales");
+    expect(evento.entity?.[0]?.what?.reference).toBe(`Patient/${p.id}`);
+  });
+
+  it("(b) NO se duplica si el mismo candidato bloqueado se vuelve a renderizar el mismo día", async () => {
+    const p = sembrarPaciente(ctx.repo, "pac-bloq-b");
+    // Cada renderizado pasa una lista NUEVA (igual que hacen los llamantes
+    // reales con `.map`/`.flatMap`), para probar que la idempotencia la da
+    // la consulta al repositorio y no la identidad del array de React.
+    const candidatosDeHoy = () => [{ id: p.id, paciente: p, etiqueta: "Peso", mensaje: "Dentro de rango" }];
+
+    const { rerender } = render(<ComunicacionesPaciente ctx={ctx} candidatos={candidatosDeHoy()} proposito="comunicacion-resultados-normales" />);
+    await waitFor(() => expect(eventosDeBloqueo(p.id)).toHaveLength(1));
+
+    rerender(<ComunicacionesPaciente ctx={ctx} candidatos={candidatosDeHoy()} proposito="comunicacion-resultados-normales" />);
+    rerender(<ComunicacionesPaciente ctx={ctx} candidatos={candidatosDeHoy()} proposito="comunicacion-resultados-normales" />);
+
+    expect(eventosDeBloqueo(p.id)).toHaveLength(1); // sigue siendo uno solo
+  });
+
+  it("(c) si el bloqueo persiste al día siguiente, SÍ registra un evento nuevo (el bloqueo sigue siendo medible)", async () => {
+    const p = sembrarPaciente(ctx.repo, "pac-bloq-c");
+    const candidatosDeHoy = () => [{ id: p.id, paciente: p, etiqueta: "Peso", mensaje: "Dentro de rango" }];
+
+    const { rerender } = render(<ComunicacionesPaciente ctx={ctx} candidatos={candidatosDeHoy()} proposito="comunicacion-resultados-normales" />);
+    await waitFor(() => expect(eventosDeBloqueo(p.id)).toHaveLength(1));
+
+    // Simula que el primer evento se registró AYER: se retrocede su `recorded`
+    // (mismo criterio de día natural que ya usa D-19), sin tocar la clave.
+    const deAyer = eventosDeBloqueo(p.id)[0];
+    const ayer = new Date();
+    ayer.setDate(ayer.getDate() - 1);
+    deAyer.recorded = ayer.toISOString();
+    ctx.repo.guardar(deAyer);
+
+    rerender(<ComunicacionesPaciente ctx={ctx} candidatos={candidatosDeHoy()} proposito="comunicacion-resultados-normales" />);
+
+    await waitFor(() => expect(eventosDeBloqueo(p.id)).toHaveLength(2)); // el de ayer + uno nuevo de hoy
+    const recordedDeHoy = eventosDeBloqueo(p.id).map((e) => e.recorded).sort();
+    expect(new Date(recordedDeHoy[1]).toDateString()).toBe(new Date().toDateString());
   });
 });

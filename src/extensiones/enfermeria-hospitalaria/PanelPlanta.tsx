@@ -256,7 +256,7 @@ function AlertasNEWS2({ ctx }: { ctx: ContextoExtension }) {
       ponerExt(t, EXT.DECISION_HUMANA, "rechazada");
       ctx.repo.guardar(t);
       if (issue) { issue.status = "mitigated"; ctx.repo.guardar(issue); }
-      ctx.auditoria.registrar("U", `Alerta NEWS2 descartada tras valoración de enfermería: ${t.description}`, t, "deteccion-deterioro");
+      ctx.auditoria.registrar("U", `Alerta NEWS2 descartada tras valoración de enfermería: ${t.description}`, t, "deteccion-deterioro", "rechazada");
       return;
     }
     const tipo = intervencion[t.id] ?? "avisar al médico de guardia";
@@ -265,7 +265,7 @@ function AlertasNEWS2({ ctx }: { ctx: ContextoExtension }) {
     t.note = [...(t.note ?? []), { text: `Intervención decidida por enfermería: ${tipo}`, time: ahora() }];
     ctx.repo.guardar(t);
     if (issue) { issue.status = "final"; ctx.repo.guardar(issue); }
-    ctx.auditoria.registrar("U", `Alerta NEWS2 validada → ${tipo} (${t.for?.display})`, t, "deteccion-deterioro");
+    ctx.auditoria.registrar("U", `Alerta NEWS2 validada → ${tipo} (${t.for?.display})`, t, "deteccion-deterioro", "aceptada");
   }
 
   if (!alertas.length) return <Tarjeta><p>Sin alertas pendientes. Las nuevas llegan aquí para tu validación — la IA no interviene sola.</p></Tarjeta>;

@@ -150,7 +150,7 @@ function Briefing({ ctx }: { ctx: ContextoExtension }) {
     d.author = [refDe("Practitioner", ctx.sesion.practitionerId, ctx.sesion.nombre)];
     ponerExt(d, EXT.DECISION_HUMANA, editado[d.id] ? "editada" : "aceptada"); // D-16
     ctx.repo.guardar(d);
-    ctx.auditoria.registrar("U", `Briefing de turno firmado (borrador IA ${editado[d.id] ? "EDITADO" : "aceptado tal cual"})`, d, "relevo-turno");
+    ctx.auditoria.registrar("U", `Briefing de turno firmado (borrador IA ${editado[d.id] ? "EDITADO" : "aceptado tal cual"})`, d, "relevo-turno", editado[d.id] ? "editada" : "aceptada");
   }
 
   return (

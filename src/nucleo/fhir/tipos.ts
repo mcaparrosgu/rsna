@@ -73,7 +73,18 @@ export const EXT = {
   // 'mantener' (override: el aviso reaparece en la próxima consulta) | 'retirada' | 'cronico' (suprimir aviso).
   RESPUESTA_CDSS: "https://rsna.example/fhir/ext/respuesta-cdss",
   CLAVE_REGLA: "https://rsna.example/fhir/ext/clave-regla", // identifica de forma estable la regla CDSS que generó el aviso
+  // Idempotencia diaria del AuditEvent de bloqueo por consentimiento (GAPS
+  // G-27): valor = el `CandidatoComunicacion.id` que se bloqueó. La fecha NO
+  // viaja en el valor (evita depender de un formato de fecha canónico); se
+  // comprueba comparando `AuditEvent.recorded` con "hoy" (mismo criterio de
+  // día natural que D-19 ya usa para "reaparece al día siguiente").
+  CLAVE_BLOQUEO_COMUNICACION: "https://rsna.example/fhir/ext/clave-bloqueo-comunicacion",
 } as const;
+
+/** Valor de EXT.DECISION_HUMANA (D-16). Tipado aparte (D-38) para que el AuditEvent
+ * de la firma pueda llevar el mismo valor que el recurso clínico, sin repetir el
+ * literal de cadena en cada punto de llamada. */
+export type DecisionHumana = "aceptada" | "editada" | "rechazada";
 
 /**
  * Discriminador tipado de `Task.code.text` (INFORME_CALIDAD.md §1.2.a): antes,
@@ -132,7 +143,8 @@ export type RolRSNA =
   | "medicina-interna"
   | "especialista" // Ext. 6 (H-6/B-06): la especialidad concreta viaja en PractitionerRole.code (campo estándar), no en el rol
   | "administracion"
-  | "paciente"; // preparado, sin extensión en esta fase
+  | "paciente" // preparado, sin extensión en esta fase
+  | "calidad"; // D-39 (Ítem 5): calidad/dirección, scope mínimo — solo lectura de AuditEvent, sin recursos clínicos
 
 export interface PractitionerRole extends Resource {
   resourceType: "PractitionerRole";

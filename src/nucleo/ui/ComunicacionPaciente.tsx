@@ -18,13 +18,19 @@
  *      devuelve la simulación declarada (D-8: literal "dni-verificado"),
  *      antes duplicada en dos archivos; el día que exista Cl@ve/certificado
  *      real, se sustituye AQUÍ y ninguna extensión cambia.
+ *   3. Auditoría del BLOQUEO por consentimiento (GAPS G-27): antes, cuando un
+ *      candidato no tenía `Consent` activo, el circuito se detenía en
+ *      silencio (el botón no aparecía) y no quedaba ningún rastro de que la
+ *      guarda había actuado. El indicador "tasa de bloqueo por
+ *      consentimiento" del panel de supervisión (Ítem 5) necesita ese dato.
+ *      Ver `registrarBloqueosDeHoy` más abajo para la idempotencia diaria.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ContextoExtension } from "../extensiones/tipos";
 import { Insignia, Tarjeta } from "./componentes";
-import type { Communication, Consent, Patient } from "../fhir/tipos";
+import type { AuditEvent, Communication, Consent, Patient } from "../fhir/tipos";
 import { EXT } from "../fhir/tipos";
-import { ahora, nombreDe, nuevoId, ponerExt, refDe } from "../fhir/utilidades";
+import { ahora, leerExt, nombreDe, nuevoId, ponerExt, refDe } from "../fhir/utilidades";
 
 /** Aviso del AI Act art. 50 (transparencia): visible para el paciente en el propio mensaje. */
 export const AVISO_SISTEMA_AUTOMATICO =
@@ -64,6 +70,51 @@ function tieneConsentimientoActivo(ctx: ContextoExtension, pacienteId: string): 
   )[0];
 }
 
+/** Mismo criterio de "día natural" que D-19 (día calendario local, no ventana de 24h). */
+function esMismoDiaNatural(iso: string): boolean {
+  return new Date(iso).toDateString() === new Date().toDateString();
+}
+
+/**
+ * G-27: registra UN `AuditEvent` por candidato-y-día bloqueado por falta de
+ * consentimiento, sin duplicar si el componente se renderiza varias veces el
+ * mismo día para el mismo candidato.
+ *
+ * Idempotencia: cada evento de bloqueo lleva `EXT.CLAVE_BLOQUEO_COMUNICACION`
+ * = `candidato.id` (el campo ya documentado como "clave de React y de log").
+ * La fecha NO se codifica dentro de ese valor —evita depender de un formato
+ * de fecha canónico que haya que parsear igual al escribir y al leer—: en su
+ * lugar, antes de registrar se busca si YA existe un evento con esa clave
+ * cuyo `recorded` caiga en el día natural de hoy (`esMismoDiaNatural`, mismo
+ * criterio que D-19 usa para "reaparece al día siguiente"). Si lo hay, se
+ * omite; si no, se registra uno nuevo — así un segundo render el mismo día no
+ * duplica, y un render al día siguiente si el paciente SIGUE sin consentir sí
+ * crea un evento nuevo (el bloqueo persiste y debe seguir siendo medible).
+ *
+ * `outcome: "4"` (fallo menor, no éxito): la guarda actuó correctamente, pero
+ * la comunicación en sí no se produjo — así se distingue por `outcome` de las
+ * comunicaciones sí enviadas sin inventar un `purposeOfEvent` nuevo (GAPS G-27).
+ */
+function registrarBloqueosDeHoy(ctx: ContextoExtension, candidatos: CandidatoComunicacion[], proposito: string): void {
+  for (const candidato of candidatos) {
+    if (tieneConsentimientoActivo(ctx, candidato.paciente.id)) continue;
+    const yaRegistradoHoy = ctx.repo
+      .buscar<AuditEvent>("AuditEvent", (a) => leerExt(a, EXT.CLAVE_BLOQUEO_COMUNICACION) === candidato.id)
+      .some((a) => esMismoDiaNatural(a.recorded));
+    if (yaRegistradoHoy) continue;
+    const evento = ctx.auditoria.registrar(
+      "E", // intento de ejecución bloqueado, no una lectura/escritura de recurso
+      `Comunicación bloqueada: sin consentimiento activo de comunicación de resultados (${nombreDe(candidato.paciente)})`,
+      candidato.paciente,
+      proposito,
+      undefined,
+      "4"
+    );
+    ponerExt(evento, EXT.CLAVE_BLOQUEO_COMUNICACION, candidato.id);
+    ctx.repo.guardar(evento);
+  }
+}
+
 /**
  * Lista de tarjetas de comunicación de resultados normales. Cada extensión
  * arma su propia lista de `candidatos` (su criterio clínico de "normal"/
@@ -82,6 +133,20 @@ export function ComunicacionesPaciente({
   sinCandidatos?: string;
 }) {
   const [canal, setCanal] = useState<Record<string, string>>({});
+
+  // G-27: al componer la lista de candidatos, auditar los que estén
+  // bloqueados por falta de consentimiento (idempotente por día, ver
+  // `registrarBloqueosDeHoy`). En un efecto, no durante el render: escribir
+  // en el repositorio es un efecto secundario y debe ocurrir después de
+  // pintar, no mientras React calcula el árbol. Se ejecuta en cada
+  // recomposición de `candidatos` (los llamantes la recrean con
+  // map/flatMap en cada render); la idempotencia la garantiza
+  // `registrarBloqueosDeHoy` consultando el repositorio, no esta lista de
+  // dependencias — así también se detecta un consentimiento revocado entre
+  // renders sin esperar a que cambien los ids de la lista.
+  useEffect(() => {
+    registrarBloqueosDeHoy(ctx, candidatos, proposito);
+  }, [ctx, proposito, candidatos]);
 
   function comunicar(candidato: CandidatoComunicacion) {
     const consentimiento = tieneConsentimientoActivo(ctx, candidato.paciente.id);

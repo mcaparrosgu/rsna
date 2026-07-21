@@ -221,7 +221,8 @@ function TarjetaBorrador({ ctx, sr }: { ctx: ContextoExtension; sr: ServiceReque
       "U",
       `Derivación firmada a ${sr.code?.text} con prioridad ${ETIQUETA_PRIORIDAD[prioridadFinal!]} (sugerencia IA ${prioridadFinal === sugerencia.priority ? "aceptada" : "modificada"}); volante enriquecido adjunto y seguimiento abierto`,
       sr,
-      "priorizacion-derivacion"
+      "priorizacion-derivacion",
+      prioridadFinal === sugerencia.priority ? "aceptada" : "editada" // D-38: mismo valor que la línea 157 sobre sr
     );
     ctx.eventos.publicar("derivacion.firmada", sr.id);
   }

@@ -186,7 +186,7 @@ function TarjetasCDSS({ ctx, paciente }: { ctx: ContextoExtension; paciente: Pat
       med.status = "stopped";
       ponerExt(med, EXT.DECISION_HUMANA, "aceptada"); // el médico acepta la sugerencia de seguridad
       ctx.repo.guardar(med);
-      ctx.auditoria.registrar("U", `Medicación retirada de la prescripción tras aviso CDSS: ${med.medicationCodeableConcept.text}${motivo ? ` — motivo: ${motivo}` : ""}`, med, "seguridad-medicacion");
+      ctx.auditoria.registrar("U", `Medicación retirada de la prescripción tras aviso CDSS: ${med.medicationCodeableConcept.text}${motivo ? ` — motivo: ${motivo}` : ""}`, med, "seguridad-medicacion", "aceptada");
     }
 
     // Persistir la respuesta como DetectedIssue con la clave estable de la regla.
