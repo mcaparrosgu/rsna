@@ -52,6 +52,13 @@ function enPeriodo(e: AuditEvent, periodo: Periodo): boolean {
   return e.recorded >= periodo.desde && e.recorded < periodo.hasta;
 }
 
+/**
+ * Asume que `entity` tiene una única entrada relevante — cierto hoy porque
+ * `Auditoria.registrar()` siempre construye un `entity` de un elemento. Si
+ * algún día se admiten AuditEvent con múltiples entidades, revisar esta
+ * función antes de confiar en el filtro de "tipo decisor" del indicador 1
+ * (más arriba en este módulo): leería silenciosamente la entidad equivocada.
+ */
 function tipoDeRecurso(e: AuditEvent): string | undefined {
   return e.entity?.[0]?.what?.reference?.split("/")[0];
 }
