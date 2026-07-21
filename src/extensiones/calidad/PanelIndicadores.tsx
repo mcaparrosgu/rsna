@@ -134,6 +134,29 @@ export function crearPanelIndicadores(ctx: ContextoExtension) {
 
 // ---------- Piezas de presentación (todas reciben solo campos seguros) ----------
 
+/**
+ * Limitaciones conocidas de instrumentación de dos filas concretas del
+ * indicador 1 (INFORME_TAREA3_PANEL.md / PROPUESTA_NOTAS_LIMITACIONES_PANEL.md):
+ * sin esta nota, un "sin actividad"/"100%" en estas dos filas se lee como
+ * "no ha pasado nada" cuando en realidad es "esto no se puede medir todavía"
+ * — la misma ambigüedad que el diseño ya evita en el resto del panel (§1.3).
+ */
+const NOTAS_LIMITACION_CONOCIDA: Partial<Record<string, string>> = {
+  "priorizacion-derivacion":
+    "Este número refleja solo la decisión sobre la PRIORIDAD sugerida por la IA. El volante " +
+    "enriquecido (el resumen clínico que se adjunta automáticamente al firmar) no pasa por " +
+    "ningún paso de revisión en la pantalla de firma —el profesional no lo ve antes de " +
+    "guardarse— y no tiene su propio evento de auditoría: viaja dentro del mismo evento que la " +
+    "prioridad. No hay hoy ninguna señal, en ningún sitio, de si su contenido concreto se " +
+    "consideró correcto o se editó.",
+  "seguridad-medicacion":
+    "Este indicador todavía no puede medirse de forma fiable. Los avisos de seguridad de " +
+    "medicación se generan al abrir la consulta y no dejan un registro propio en ese momento — " +
+    "solo queda constancia cuando el profesional responde. Por eso mostrará \"sin actividad\" " +
+    "aunque haya respuestas registradas en el sistema: es una limitación de cómo se audita hoy, " +
+    "no una ausencia real de supervisión.",
+};
+
 function MensajeEstado({ cifra }: { cifra: CifraAuditable }) {
   const estado = estadoCifra(cifra);
   if (estado === "sin-actividad") {
@@ -155,7 +178,7 @@ function FilaIndicador1({ r, eventosPorId }: { r: ResultadoIndicador1; eventosPo
   const conDatos = estadoCifra(r.cifra) === "con-datos";
   return (
     <div style={{ marginBottom: "0.75rem" }}>
-      <CifraDetalle cifra={r.cifra} eventosPorId={eventosPorId} />
+      <CifraDetalle cifra={r.cifra} eventosPorId={eventosPorId} notaLimitacion={NOTAS_LIMITACION_CONOCIDA[r.proposito]} />
       {conDatos && (
         <p className="nota-pie" style={{ marginTop: "-0.5rem" }}>
           Desglose: {r.desglose.aceptada.valor} aceptada(s) · {r.desglose.editada.valor} editada(s) ·{" "}
@@ -166,7 +189,15 @@ function FilaIndicador1({ r, eventosPorId }: { r: ResultadoIndicador1; eventosPo
   );
 }
 
-function CifraDetalle({ cifra, eventosPorId }: { cifra: CifraAuditable; eventosPorId: Map<string, AuditEvent> }) {
+function CifraDetalle({
+  cifra,
+  eventosPorId,
+  notaLimitacion,
+}: {
+  cifra: CifraAuditable;
+  eventosPorId: Map<string, AuditEvent>;
+  notaLimitacion?: string;
+}) {
   const estado = estadoCifra(cifra);
   return (
     <Tarjeta>
@@ -181,6 +212,11 @@ function CifraDetalle({ cifra, eventosPorId }: { cifra: CifraAuditable; eventosP
           {cifra.porcentaje === undefined && (
             <> — muestra insuficiente para un porcentaje (regla: n &lt; {UMBRAL_HONESTIDAD_ESTADISTICA}).</>
           )}
+        </p>
+      )}
+      {notaLimitacion && (
+        <p className="nota-pie" style={{ borderTop: "none", paddingTop: 0 }}>
+          <Insignia tipo="aviso">Limitación conocida</Insignia> {notaLimitacion}
         </p>
       )}
       <details>

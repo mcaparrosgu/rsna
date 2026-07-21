@@ -139,3 +139,36 @@ describe("Extensión calidad — export y detalle auditable", () => {
     expect(screen.getByRole("button", { name: /Exportar JSON/i })).toBeInTheDocument();
   });
 });
+
+describe("Extensión calidad — notas de limitación conocida (volante enriquecido / CDSS)", () => {
+  it("la fila 'priorizacion-derivacion' muestra la nota sobre el volante enriquecido", async () => {
+    const { ctx } = await construirCtx("prof-calidad");
+    const PanelIndicadores = crearPanelIndicadores(ctx);
+    render(<PanelIndicadores />);
+    expect(screen.getByText(/refleja solo la decisión sobre la PRIORIDAD sugerida por la IA/i)).toBeInTheDocument();
+  });
+
+  it("la fila 'seguridad-medicacion' muestra la nota sobre los avisos CDSS sin evento de creación", async () => {
+    const { ctx } = await construirCtx("prof-calidad");
+    const PanelIndicadores = crearPanelIndicadores(ctx);
+    render(<PanelIndicadores />);
+    expect(screen.getByText(/Este indicador todavía no puede medirse de forma fiable/i)).toBeInTheDocument();
+  });
+
+  it("una fila sin nota conocida (documentacion-asistida) NO muestra ningún bloque de 'Limitación conocida'", async () => {
+    const { ctx } = await construirCtx("prof-calidad");
+    const PanelIndicadores = crearPanelIndicadores(ctx);
+    const { container } = render(<PanelIndicadores />);
+
+    const filaDocumentacion = screen.getByText("Borradores del scribe / documentos").closest(".tarjeta");
+    expect(filaDocumentacion).not.toBeNull();
+    expect(filaDocumentacion!.textContent).not.toContain("Limitación conocida");
+
+    // Solo deben existir dos insignias "Limitación conocida" en todo el panel
+    // (priorizacion-derivacion y seguridad-medicacion), ninguna más.
+    const avisos = Array.from(container.querySelectorAll(".insignia")).filter(
+      (el) => el.textContent === "Limitación conocida"
+    );
+    expect(avisos).toHaveLength(2);
+  });
+});
